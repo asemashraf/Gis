@@ -2992,7 +2992,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
       cam.updateMatrixWorld(true);
       S.lerp(cam.position, .2 * turn);
       sat.position.copy(S);
-      var scl = portrait ? .2 : .32; sat.scale.setScalar(scl);
+      var scl = portrait ? .15 : .32; sat.scale.setScalar(scl);
       var vx = capOn ? (cap.tx - cap.sx) * .004 : 0;
       _eu.set(Math.sin(t * .9) * .03, 0, -clamp(-.35, .35, vx) * .5 + Math.sin(t * 47) * .004); _qb.setFromEuler(_eu);
       _dc.copy(cam.position).sub(S).normalize(); _dt.copy(_dn).lerp(_dc, turn).normalize(); _qd.setFromUnitVectors(_dn, _dt);
@@ -3049,14 +3049,25 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
   }
 
   /* --------------- HUD (screen-space overlay, same panels as before) --------------- */
+  function chipPath(x, y, w, h, r) { hg.beginPath(); if (hg.roundRect) hg.roundRect(x, y, w, h, r); else hg.rect(x, y, w, h); }
   function hud(t, st) {
     var g = hg, sx = ST.sx, ty = st.capOn ? cap.ty : ST.ty, pct = st.k, on = st.on, capOn = st.capOn;
     var a = Math.min(1, Math.max(0, (t - 3.8) / 1.4)), m = W < 700, x0 = 16, x1 = W - 16, y0 = m ? 78 : 88, y1 = H - 34, L = m ? 14 : 22, i, rd = ST.rd || 0;
     g.save(); g.globalAlpha = a; g.lineWidth = 1.2; g.strokeStyle = 'rgba(160,236,255,.55)';
     [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]].forEach(function (c) { g.beginPath(); g.moveTo(c[0], c[1] + c[3] * L); g.lineTo(c[0], c[1]); g.lineTo(c[0] + c[2] * L, c[1]); g.stroke(); });
     g.font = (m ? 9 : 10) + 'px ui-monospace,Menlo,Consolas,monospace'; g.textBaseline = 'middle'; g.textAlign = 'left';
-    function tag(txt, cx, cy, al) { var w = g.measureText(txt).width + 16, bx = al === 'c' ? cx - w / 2 : cx; g.fillStyle = 'rgba(4,14,26,.78)'; g.fillRect(bx, cy - 10, w, 20); g.fillStyle = 'rgba(92,242,255,.95)'; g.fillRect(bx, cy - 10, 2, 20); g.fillStyle = '#e6f9ff'; g.fillText(txt, bx + 9, cy); }
-    var cs = (LAT0 - ST.iy * dLat).toFixed(5) + '\u00b0N  ' + (LON0 + ST.ix * dLon).toFixed(5) + '\u00b0E';
+    var TF = (m ? '600 10px ' : '10px ') + 'ui-monospace,Menlo,Consolas,monospace';
+    function tagW(txt) { var o = g.font; g.font = TF; var w = g.measureText(txt).width + (m ? 24 : 16); g.font = o; return w; }
+    function tag(txt, cx, cy, al) {
+      var o = g.font; g.font = TF; var w = g.measureText(txt).width + (m ? 24 : 16), bx = al === 'c' ? cx - w / 2 : cx;
+      if (m) {
+        bx = Math.min(W - w - 8, Math.max(8, bx)); g.save();
+        g.fillStyle = 'rgba(4,14,26,.9)'; chipPath(bx, cy - 12, w, 24, 6); g.fill(); g.strokeStyle = 'rgba(120,225,255,.32)'; g.lineWidth = 1; g.stroke();
+        g.fillStyle = 'rgba(92,242,255,.95)'; g.fillRect(bx + 1, cy - 8, 2.5, 16); g.fillStyle = '#eefaff'; g.fillText(txt, bx + 12, cy); g.restore();
+      } else { g.fillStyle = 'rgba(4,14,26,.78)'; g.fillRect(bx, cy - 10, w, 20); g.fillStyle = 'rgba(92,242,255,.95)'; g.fillRect(bx, cy - 10, 2, 20); g.fillStyle = '#e6f9ff'; g.fillText(txt, bx + 9, cy); }
+      g.font = o;
+    }
+    var cs = (LAT0 - ST.iy * dLat).toFixed(m ? 4 : 5) + '\u00b0N' + (m ? ' ' : '  ') + (LON0 + ST.ix * dLon).toFixed(m ? 4 : 5) + '\u00b0E';
     if (capOn) {                                                     /* viewfinder: shows exactly what will be captured */
       var fr = frameBox(), fw = fr[0], fh = fr[1], sn = cap.scan, lock = cap.pend || cap.busy || (sn && sn.t0 !== null) || Math.abs(cap.tx - cap.sx) < 5, col = lock ? 'rgba(110,255,170,.95)' : 'rgba(215,253,255,.92)', fx = sx - fw / 2, fy = ty - fh / 2, cl2 = Math.min(26, fw * .12), pu = (t % 1.3) / 1.3;
       g.strokeStyle = col; g.lineWidth = 2;
@@ -3071,12 +3082,12 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
       }
       var wpx = (ST.fwWorld || 1) / PW * IW;
       var tt2 = (sn && sn.t0 !== null) ? ((t - sn.t0 < 1.1) ? 'ANALYSING\u2026' : sn.n + ' PARCELS  \u00b7  ' + sn.ar.toFixed(2) + ' fed  \u00b7  NDVI ' + sn.nd.toFixed(2)) : cs + '  \u00b7  ' + Math.round(wpx * .5) + ' m',
-          tw3 = g.measureText(tt2).width + 16, ly = fy + fh + 18 > H - 24 ? fy - 18 : fy + fh + 18;
-      tag(tt2, Math.min(W - tw3 / 2 - 8, Math.max(tw3 / 2 + 8, sx)), ly, 'c'); g.globalAlpha = a;
+          tw3 = tagW(tt2), ly = fy + fh + 18 > H - 24 ? fy - 18 : fy + fh + 18;
+      if (0) tag(tt2, Math.min(W - tw3 / 2 - 8, Math.max(tw3 / 2 + 8, sx)), ly, 'c'); g.globalAlpha = a;
       if (sn && sn.t0 !== null && sn.dkm !== undefined && t - sn.t0 > 1.5 && t - sn.t0 < 4.9) {
-        var t3 = 'DRAINAGE  ' + sn.dkm.toFixed(2) + ' km  \u00b7  MAX CATCHMENT ' + sn.cat.toFixed(1) + ' ha', tw4 = g.measureText(t3).width + 16, ly2 = ly + (ly > fy ? 24 : -24), ga0 = g.globalAlpha;
+        var t3 = m ? 'DRAINAGE ' + sn.dkm.toFixed(2) + ' km \u00b7 ' + sn.cat.toFixed(1) + ' ha' : 'DRAINAGE  ' + sn.dkm.toFixed(2) + ' km  \u00b7  MAX CATCHMENT ' + sn.cat.toFixed(1) + ' ha', tw4 = tagW(t3), ly2 = ly + (ly > fy ? (m ? 30 : 24) : (m ? -30 : -24)), ga0 = g.globalAlpha;
         g.globalAlpha = ga0 * clamp(0, 1, (t - sn.t0 - 1.5) * 3) * clamp(0, 1, (4.9 - (t - sn.t0)) * 2);
-        tag(t3, Math.min(W - tw4 / 2 - 8, Math.max(tw4 / 2 + 8, sx)), ly2, 'c'); g.globalAlpha = ga0;
+        if (0) tag(t3, Math.min(W - tw4 / 2 - 8, Math.max(tw4 / 2 + 8, sx)), ly2, 'c'); g.globalAlpha = ga0;
       }
     } else if (on && sx > 30 && sx < W - 30) {                                   /* ground lock reticle */
       var pu2 = (t % 1.3) / 1.3;
@@ -3084,7 +3095,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
       g.strokeStyle = 'rgba(120,240,255,' + (.55 * (1 - pu2)) + ')'; g.beginPath(); g.arc(sx, ty, 8 + pu2 * 30, 0, 7); g.stroke();
       g.strokeStyle = 'rgba(200,250,255,.8)'; g.setLineDash([5, 5]); g.lineDashOffset = -t * 18; g.beginPath(); g.arc(sx, ty, 17, 0, 7); g.stroke(); g.setLineDash([]);
       for (i = 0; i < 4; i++) { var an = i * Math.PI / 2 + t * .4; g.beginPath(); g.moveTo(sx + Math.cos(an) * 21, ty + Math.sin(an) * 21); g.lineTo(sx + Math.cos(an) * 28, ty + Math.sin(an) * 28); g.stroke(); }
-      var tw = g.measureText(cs).width + 16; tag(cs, sx > W - tw - 60 ? sx - 34 - tw : sx + 34, ty, 'l');
+      var tw = tagW(cs); if (0) tag(cs, sx > W - tw - 60 ? sx - 34 - tw : sx + 34, ty, 'l');
     }
     var status = capOn ? 'TARGETING' : (on ? 'ACQUIRING  ' + Math.round(pct * 100) + '%' : 'STANDBY');
     if (W >= 1100) {                                                   /* telemetry panel */
@@ -3119,27 +3130,36 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
       for (gy = GS; gy < IH; gy += GS) { toScreen(toWx(GS), yAt(toWx(GS), toWz(gy)) + .01, toWz(gy), s0); if (s0.x > 0 && s0.x < W && s0.y > 0 && s0.y < H) g.fillText((LAT0 - gy * dLat).toFixed(4) + '\u00b0N', s0.x + 5, s0.y + 12); }
       g.restore();
     }
-    if (ST.on && !calm && W >= 700 && ST.lx > 60 && ST.lx < W - 260 && ST.ly > 40) {
+    if (false && ST.on && !calm && W >= 700 && ST.lx > 60 && ST.lx < W - 260 && ST.ly > 40) {
       g.save(); g.font = '10px ui-monospace,Menlo,Consolas,monospace'; g.textBaseline = 'middle'; g.textAlign = 'left';
       var otx = 'SAT-1  \u00b7  ALT 705 km  \u00b7  INC 98.2\u00b0', otw = g.measureText(otx).width + 16, ox2 = ST.lx + 54, oy2 = ST.ly - 84;
       g.strokeStyle = 'rgba(120,235,255,.55)'; g.lineWidth = 1; g.beginPath(); g.moveTo(ST.lx + 14, ST.ly - 8); g.lineTo(ox2, oy2); g.lineTo(ox2 + 10, oy2); g.stroke();
       g.fillStyle = 'rgba(4,14,26,.78)'; g.fillRect(ox2 + 10, oy2 - 10, otw, 20); g.fillStyle = 'rgba(92,242,255,.95)'; g.fillRect(ox2 + 10, oy2 - 10, 2, 20); g.fillStyle = '#e6f9ff'; g.fillText(otx, ox2 + 19, oy2);
       g.restore();
     }
-    for (pi = 0; pi < P.length && lc < (m ? 4 : 7); pi++) {
+    for (pi = 0; pi < P.length && false && lc < 7; pi++) {
       q = P[pi];
       if (!q.ar || q.ar < .08 || q.h < .5 || q.cy < 60 || q.cy > IH - 30) continue;
       var wx = toWx(q.cx), wz = toWz(q.cy); toScreen(wx, yAt(wx, wz) + .02 + q.h * (.01 + .045 * clamp(0, 1, (q.nd - .3) / .65)), wz, s0);
       if (s0.x < 20 || s0.x > W - 20 || s0.y < 20 || s0.y > H - 20) continue;
-      var clash = false, li; for (li = 0; li < lbs.length; li++) if (Math.abs(lbs[li][0] - s0.x) < 170 && Math.abs(lbs[li][1] - s0.y) < 26) { clash = true; break; }
+      if (m && ((s0.y < 160 && s0.x < 250) || s0.y > H - 80)) continue;
+      var clash = false, li; for (li = 0; li < lbs.length; li++) if (Math.abs(lbs[li][0] - s0.x) < (m ? 210 : 170) && Math.abs(lbs[li][1] - s0.y) < (m ? 34 : 26)) { clash = true; break; }
       if (clash) continue; lbs.push([s0.x, s0.y]); lc++;
       al = Math.min(1, (q.h - .4) * 2.2); var cl = CLS[q.c || 4]; hu = cl[1];
       tt = (m ? '' : q.id + '  ') + cl[0] + '  ' + ((q.c || 4) === 4 || q.c === 3 ? 'NDVI ' + q.nd.toFixed(2) + '  ' : '') + q.ar.toFixed(2) + ' fed';
-      g.font = '10.5px ui-monospace,Menlo,Consolas,monospace'; tw = g.measureText(tt).width; g.textBaseline = 'middle'; g.textAlign = 'left';
-      g.globalAlpha = al; g.fillStyle = 'rgba(4,14,26,.8)'; g.fillRect(s0.x - tw / 2 - 6, s0.y - 9, tw + 12, 18);
-      g.fillStyle = hu; g.fillRect(s0.x - tw / 2 - 6, s0.y - 9, 2.2, 18);
-      g.fillStyle = '#e8f8ff'; g.fillText(tt, s0.x - tw / 2, s0.y);
-      g.beginPath(); g.arc(s0.x, s0.y + 13, 2, 0, 7); g.fillStyle = hu; g.fill(); g.globalAlpha = 1;
+      if (m) {
+        g.font = '600 10px ui-monospace,Menlo,Consolas,monospace'; tw = g.measureText(tt).width; g.textBaseline = 'middle'; g.textAlign = 'left';
+        var bw = tw + 24, bx = Math.min(W - bw - 8, Math.max(8, s0.x - bw / 2));
+        g.save(); g.globalAlpha = al; g.fillStyle = 'rgba(4,14,26,.9)'; chipPath(bx, s0.y - 12, bw, 24, 6); g.fill(); g.strokeStyle = 'rgba(120,225,255,.3)'; g.lineWidth = 1; g.stroke();
+        g.fillStyle = hu; g.fillRect(bx + 1, s0.y - 8, 2.5, 16); g.fillStyle = '#eefaff'; g.fillText(tt, bx + 12, s0.y);
+        g.beginPath(); g.arc(s0.x, s0.y + 17, 2.4, 0, 7); g.fillStyle = hu; g.fill(); g.restore();
+      } else {
+        g.font = '10.5px ui-monospace,Menlo,Consolas,monospace'; tw = g.measureText(tt).width; g.textBaseline = 'middle'; g.textAlign = 'left';
+        g.globalAlpha = al; g.fillStyle = 'rgba(4,14,26,.8)'; g.fillRect(s0.x - tw / 2 - 6, s0.y - 9, tw + 12, 18);
+        g.fillStyle = hu; g.fillRect(s0.x - tw / 2 - 6, s0.y - 9, 2.2, 18);
+        g.fillStyle = '#e8f8ff'; g.fillText(tt, s0.x - tw / 2, s0.y);
+        g.beginPath(); g.arc(s0.x, s0.y + 13, 2, 0, 7); g.fillStyle = hu; g.fill(); g.globalAlpha = 1;
+      }
     }
   }
 
