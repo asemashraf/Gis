@@ -2808,7 +2808,11 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     var s1 = tlx, s2 = tly; tlx = tly = 0; rig(0, 1, 1); tlx = s1; tly = s2; var portrait = W < 700;
     ground(W * .035, H * .56, _v); ground(W * .965, H * .56, _w);
     O.xm = (_v.x + _w.x) / 2; O.a = Math.max(1.2, Math.abs(_w.x - _v.x) / 2);
-    ground(W / 2, H * .5, _v); O.zc = _v.z - .25; O.b = portrait ? .8 : 1.15; O.yc = portrait ? 1.35 : 1.6;
+    ground(W / 2, H * .5, _v); O.zc = _v.z - .25; O.b = portrait ? .7 : 1.15; O.yc = portrait ? 1.1 : 1.6;
+    if (portrait) {                                  /* phones: size the orbit so the satellite stays inside the screen */
+      toScreen(O.xm, O.yc, O.zc, _sc); toScreen(O.xm + 1, O.yc, O.zc, _sc2);
+      O.a = clamp(.5, 1.2, W * .36 / Math.max(Math.abs(_sc2.x - _sc.x), 1));
+    }
     return;                                    /* the orbit ring itself is no longer drawn; only its geometry drives the satellite's path */
     if (OR.group) { scene.remove(OR.group); OR.group.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
     var g = new THREE.Group(), N = 240, i, p, pts = [];
@@ -2922,7 +2926,9 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     }
     T.capMix = (T.capMix === undefined ? 0 : T.capMix); T.capMix += ((capOn ? 1 : 0) - T.capMix) * Math.min(1, dt * 5); var cm = T.capMix;
     OR.uSat.value = k; var ph = k * Math.PI * 2, sP = Math.sin(ph), cP = Math.cos(ph);
-    OP.set(O.xm - O.a * cP, O.yc + .24 * sP, O.zc + O.b * sP);            /* the satellite's place on its orbit */
+    var osh = portrait ? camLook.x + PW * .05 : 0;                          /* phones: the orbit follows the camera's slow pan */
+    if (OR.group) OR.group.position.x = osh;
+    OP.set(O.xm + osh - O.a * cP, O.yc + .24 * sP, O.zc + O.b * sP);            /* the satellite's place on its orbit */
     ground(sxs, lockY, _g);                                                 /* aim point (capture mode) */
     var gx = OP.x + .45 + (_g.x - OP.x - .45) * cm, gz = OP.z + (_g.z - OP.z) * cm, ix = toIx(gx), iy = toIy(gz);
     if (capOn && cap.pend && !cap.busy && Math.abs(cap.tx - cap.sx) < 5) { cap.pend = false; shoot(); }
