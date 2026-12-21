@@ -2751,19 +2751,67 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     var ptex = new THREE.CanvasTexture(pc); ptex.colorSpace = THREE.SRGBColorSpace; ptex.anisotropy = 4;
     var pmat = new THREE.MeshStandardMaterial({ map: ptex, metalness: .75, roughness: .28, envMapIntensity: 1.2 });
     var add = function (g, m, x, y, z) { var o = new THREE.Mesh(g, m); o.position.set(x, y, z); body.add(o); return o; };
-    add(new THREE.BoxGeometry(.5, .56, .5), gold, 0, 0, 0);
-    add(new THREE.BoxGeometry(.46, .05, .46), white, 0, .3, 0);
-    add(new THREE.CylinderGeometry(.15, .19, .34, 32), dark, 0, -.44, 0);
-    add(new THREE.TorusGeometry(.19, .018, 10, 32), white, 0, -.27, 0).rotation.x = Math.PI / 2;
-    add(new THREE.CylinderGeometry(.012, .012, .3, 8), white, 0, .45, 0);
-    var dish = add(new THREE.SphereGeometry(.2, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2), white, 0, .62, 0); dish.rotation.x = -.5; dish.material = white.clone(); dish.material.side = THREE.DoubleSide;
-    satParts.tips = [];
-    [-1, 1].forEach(function (d) {
-      add(new THREE.CylinderGeometry(.014, .014, .34, 8), white, d * .4, 0, 0).rotation.z = Math.PI / 2;
-      for (var k = 0; k < 3; k++) add(new THREE.BoxGeometry(.5, .012, .62), pmat, d * (.66 + k * .52), 0, 0);
-      satParts.tips.push(add(new THREE.SphereGeometry(.03, 10, 10), new THREE.MeshBasicMaterial({ color: d > 0 ? 0xff5a5a : 0x5aff9a }), d * 2.2, 0, 0));
+    /* ---- aerial-survey aircraft (twin turboprop, belly camera). Built from primitives: nose = +Z, up = +Y, left wing = +X ---- */
+    satParts.tips = []; satParts.props = [];
+    var acLiv = document.createElement('canvas'); acLiv.width = 512; acLiv.height = 256; var ak = acLiv.getContext('2d');
+    ak.fillStyle = '#eef2f6'; ak.fillRect(0, 0, 512, 256);
+    var acg = ak.createLinearGradient(0, 0, 0, 256); acg.addColorStop(0, 'rgba(255,255,255,0)'); acg.addColorStop(1, 'rgba(120,140,160,.28)'); ak.fillStyle = acg; ak.fillRect(0, 0, 512, 256);
+    ak.fillStyle = '#9aa6b2'; ak.fillRect(0, 0, 60, 256); ak.fillRect(452, 0, 60, 256);                         /* belly */
+    ak.fillStyle = '#e3a84c'; ak.fillRect(120, 0, 16, 256); ak.fillRect(376, 0, 16, 256);                        /* amber cheat line */
+    ak.fillStyle = '#1fb6d6'; ak.fillRect(139, 0, 4, 256); ak.fillRect(369, 0, 4, 256);                          /* cyan pin-stripe */
+    ak.fillStyle = '#26303c'; ak.fillRect(0, 0, 512, 26);                                                        /* radome */
+    ak.fillStyle = '#e3a84c'; ak.fillRect(0, 232, 512, 24);                                                      /* tail cone */
+    var acTex = new THREE.CanvasTexture(acLiv); acTex.colorSpace = THREE.SRGBColorSpace; acTex.anisotropy = 4;
+    var acBody = new THREE.MeshStandardMaterial({ map: acTex, metalness: .35, roughness: .3, envMapIntensity: 1.25 }),
+        acWing = new THREE.MeshStandardMaterial({ color: 0xf1f4f7, metalness: .3, roughness: .34, envMapIntensity: 1.2, side: THREE.DoubleSide }),
+        acAmb = new THREE.MeshStandardMaterial({ color: 0xe3a84c, metalness: .5, roughness: .3, envMapIntensity: 1.2, side: THREE.DoubleSide }),
+        acGlass = new THREE.MeshStandardMaterial({ color: 0x07121f, metalness: .95, roughness: .06, envMapIntensity: 1.8 }),
+        acDark = new THREE.MeshStandardMaterial({ color: 0x151d27, metalness: .6, roughness: .45, side: THREE.DoubleSide });
+    function acAdd(g, m, x, y, z) { var o = new THREE.Mesh(g, m); o.position.set(x, y, z); body.add(o); return o; }
+    function acPlan(pts, depth) {                          /* flat planform (x, z) -> thin slab centred on y = 0 */
+      var sh = new THREE.Shape(); pts.forEach(function (q, n) { if (n) sh.lineTo(q[0], -q[1]); else sh.moveTo(q[0], -q[1]); });
+      var g = new THREE.ExtrudeGeometry(sh, { depth: depth, bevelEnabled: false }); g.translate(0, 0, -depth / 2); g.rotateX(-Math.PI / 2); return g;
+    }
+    function acPair(pts, depth, mat, y, dih) {
+      var l = acAdd(acPlan(pts, depth), mat, 0, y, 0); l.rotation.z = dih;
+      var r = acAdd(acPlan(pts.map(function (q) { return [-q[0], q[1]]; }).reverse(), depth), mat, 0, y, 0); r.rotation.z = -dih;
+    }
+    /* fuselage: lathe profile along the axis, livery painted on a canvas */
+    var fpts = new THREE.SplineCurve([[.0, -1.9], [.09, -1.7], [.17, -1.2], [.26, -.6], [.31, -.05], [.32, .45], [.29, .95], [.2, 1.4], [.09, 1.64], [.0, 1.72]].map(function (q) { return new THREE.Vector2(q[0], q[1]); })).getPoints(60).map(function (p) { return new THREE.Vector2(Math.max(0, p.x), p.y); });
+    acAdd(new THREE.LatheGeometry(fpts, 44).rotateX(Math.PI / 2), acBody, 0, 0, 0);
+    /* wings, wing-tip caps, tailplane */
+    acPair([[.26, .5], [1.98, .14], [1.98, -.16], [.26, -.4]], .055, acWing, -.1, .035);
+    acPair([[1.7, .21], [1.98, .14], [1.98, -.16], [1.7, -.2]], .058, acAmb, -.1, .035);
+    acPair([[.12, -1.42], [.88, -1.66], [.88, -1.84], [.12, -1.84]], .035, acWing, .08, 0);
+    /* fin (planform in z / y, extruded across x) */
+    function acFin(pts, depth, mat) {
+      var sh = new THREE.Shape(); pts.forEach(function (q, n) { if (n) sh.lineTo(q[0], q[1]); else sh.moveTo(q[0], q[1]); });
+      var g = new THREE.ExtrudeGeometry(sh, { depth: depth, bevelEnabled: false }); g.translate(0, 0, -depth / 2); g.rotateY(-Math.PI / 2); return acAdd(g, mat, 0, 0, 0);
+    }
+    acFin([[-1.15, .26], [-1.5, .98], [-1.84, .98], [-1.8, .24]], .05, acWing);
+    acFin([[-1.42, .8], [-1.5, .98], [-1.84, .98], [-1.82, .8]], .052, acAmb);
+    /* engines + propellers */
+    [1, -1].forEach(function (d) {
+      var nac = acAdd(new THREE.CapsuleGeometry(.12, .72, 6, 18).rotateX(Math.PI / 2), acWing, d * .86, -.13, .3);
+      acAdd(new THREE.TorusGeometry(.125, .012, 8, 24), acAmb, d * .86, -.13, .62);
+      var pg = new THREE.Group(); pg.position.set(d * .86, -.13, .8); body.add(pg);
+      for (var k = 0; k < 3; k++) {
+        var bl = new THREE.Group(); bl.rotation.z = k * Math.PI * 2 / 3; pg.add(bl);
+        var bm = new THREE.Mesh(new THREE.BoxGeometry(.05, .36, .01), acDark); bm.position.y = .2; bl.add(bm);
+      }
+      var sp = new THREE.Mesh(new THREE.ConeGeometry(.07, .2, 18).rotateX(Math.PI / 2), acAmb); sp.position.z = .06; pg.add(sp);
+      var disc = new THREE.Mesh(new THREE.CircleGeometry(.4, 36), new THREE.MeshBasicMaterial({ color: 0xcfe8ff, transparent: true, opacity: .09, side: THREE.DoubleSide, depthWrite: false })); pg.add(disc);
+      satParts.props.push(pg);
     });
-    var lens = add(new THREE.CircleGeometry(.12, 28), new THREE.MeshBasicMaterial({ color: 0x7ff6ff }), 0, -.615, 0); lens.rotation.x = Math.PI / 2;
+    /* cockpit glass, belly camera pod + lens, GPS puck */
+    var cano = acAdd(new THREE.SphereGeometry(.3, 28, 16, 0, Math.PI * 2, 0, Math.PI / 2), acGlass, 0, .2, .86); cano.scale.set(.88, .75, 1.75);
+    acAdd(new THREE.CylinderGeometry(.14, .16, .16, 28), acDark, 0, -.33, .06);
+    var lensM = acAdd(new THREE.SphereGeometry(.09, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7ff6ff }), 0, -.4, .06); lensM.rotation.x = Math.PI;
+    acAdd(new THREE.CylinderGeometry(.06, .06, .025, 16), acWing, 0, .32, .3);
+    satParts.lensPos = new THREE.Vector3(0, -.5, .06);
+    /* navigation lights (red left, green right) + tail strobe + belly beacon, blinked in update() */
+    function lamp(col, x, y, z) { satParts.tips.push(acAdd(new THREE.SphereGeometry(.04, 10, 10), new THREE.MeshBasicMaterial({ color: col }), x, y, z)); }
+    lamp(0xff4a4a, 1.98, -.08, -.01); lamp(0x4aff9a, -1.98, -.08, -.01); lamp(0xffffff, 0, 1.0, -1.84); lamp(0xff3030, 0, -.28, -.6);
     /* lens glare + soft ground shadow */
     function spr(op) { var s = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: op || 0, toneMapped: false })); s.renderOrder = 10; scene.add(s); return s; }
     satParts.flare = spr(0); satParts.spot = spr(0); tipSprite = spr(0);
@@ -2886,6 +2934,34 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
   }
 
   var ST = { sx: 0, ty: 0, gx: 0, gz: 0, rx: 0, rz: 0 };
+  /* ---- orbit hum: a low rotor + air noise that fades as the satellite drifts away from the middle of the screen ---- */
+  var HUM = { ctx: null, g: null, f: null, o1: null, o2: null, pan: null };
+  function humStart() {
+    if (HUM.ctx) { if (HUM.ctx.state === 'suspended') HUM.ctx.resume(); return; }
+    var C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+    try {
+      var c = HUM.ctx = new C(), g = HUM.g = c.createGain(); g.gain.value = 0;
+      var lp = HUM.f = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 200; lp.Q.value = .7;
+      var o1 = HUM.o1 = c.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = 58;
+      var o2 = HUM.o2 = c.createOscillator(); o2.type = 'sawtooth'; o2.frequency.value = 61.3;
+      var g2 = c.createGain(); g2.gain.value = .5;
+      var buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0), last = 0, i;
+      for (i = 0; i < d.length; i++) { last = (last + .02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.2; }
+      var ns = c.createBufferSource(); ns.buffer = buf; ns.loop = true; var ng = c.createGain(); ng.gain.value = .9;
+      var am = c.createGain(); am.gain.value = .78; var lf = c.createOscillator(); lf.frequency.value = 19; var lfg = c.createGain(); lfg.gain.value = .22; lf.connect(lfg); lfg.connect(am.gain); lf.start();
+      o1.connect(lp); o2.connect(g2); g2.connect(lp); ns.connect(ng); ng.connect(lp); lp.connect(am); am.connect(g);
+      if (c.createStereoPanner) { HUM.pan = c.createStereoPanner(); g.connect(HUM.pan); HUM.pan.connect(c.destination); } else g.connect(c.destination);
+      o1.start(); o2.start(); ns.start();
+    } catch (e) { HUM.ctx = null; }
+  }
+  function humSet(v, px, vel) {
+    if (!HUM.ctx) return; var t0 = HUM.ctx.currentTime, dop = 1 + clamp(-1, 1, vel) * .035;
+    HUM.g.gain.setTargetAtTime(v * .17, t0, .14); HUM.f.frequency.setTargetAtTime(170 + 430 * v, t0, .16);
+    if (HUM.pan) HUM.pan.pan.setTargetAtTime(px, t0, .1);
+    HUM.o1.frequency.setTargetAtTime(58 * dop * (1 + .1 * v), t0, .2); HUM.o2.frequency.setTargetAtTime(61.3 * dop * (1 + .1 * v), t0, .2);
+  }
+  ['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function once() { humStart(); }, { passive: true }); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) humSet(0, 0, 0); });
   function update(t) {
     var dt = Math.min(t - last, .05); last = t;
     var r = Math.min(t / 3.8, 1), e = r * r * (3 - 2 * r);
@@ -2900,7 +2976,13 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     rig(t, e, r);
     /* cinematic camera: handheld sway + a trauma model (impacts decay, amplitude = trauma^2, rotation based) */
     TR = Math.max(0, TR - dt * 1.7);
-    var live = !calm && r >= 1, rum = (live && !cap.on) ? .1 : (live ? .06 : 0);
+    var live = !calm && r >= 1;
+    /* how close the satellite is to the middle of the screen (0 at the edges -> 1 in the centre), eased */
+    var pxT = (live && ST.lx !== undefined && W) ? clamp(0, 1, 1 - Math.abs(ST.lx - W * .5) / (W * .5)) : 0; pxT = pxT * pxT * (3 - 2 * pxT);
+    T.prox = (T.prox || 0) + (pxT - (T.prox || 0)) * Math.min(1, dt * 2.6);
+    var lvx = (ST.lx !== undefined) ? ST.lx - (T.lxp === undefined ? ST.lx : T.lxp) : 0; T.lxp = ST.lx; T.vel = (T.vel || 0) + (clamp(-1, 1, lvx / Math.max(1, W * .012 * Math.max(dt * 60, .2))) - (T.vel || 0)) * Math.min(1, dt * 4);
+    var rum = live ? (cap.on ? .05 : .02 + .3 * T.prox * T.prox) : 0;
+    humSet(live ? T.prox * (T.entv || 0) : 0, ST.lx !== undefined && W ? clamp(-.8, .8, (ST.lx - W * .5) / (W * .5) * .8) : 0, T.vel || 0);
     var tr = Math.min(1, TR + rum + FL.v * .12 + cap.flash * .55 + mk * .9) * (live ? 1 : 0); shk = tr * tr;
     if (live) {
       var F = function (f, s) { return Math.sin(t * f + s) * .55 + Math.sin(t * f * 2.31 + s * 1.7) * .3 + Math.sin(t * f * 4.7 + s * 2.9) * .15; };
@@ -2976,7 +3058,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     TU.uCloudOn.value = cOn;
 
     /* the thump: every couple of seconds the beam lands on the ground and a pressure ring runs out from it */
-    if (on && !capOn && t > PG.next) { PG.t0 = t; PG.x = gx; PG.z = gz; PG.next = t + 2.7; TR = Math.min(1, TR + .55); }
+    if (on && !capOn && t > PG.next) { PG.t0 = t; PG.x = gx; PG.z = gz; PG.next = t + 2.7; }
     var pa = t - PG.t0; TU.uPg.value.set(PG.x, PG.z, (on && pa < 1.8) ? pa / 1.8 : -1);
 
     /* contour scan after a capture */
@@ -2993,6 +3075,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     /* --- satellite + beam placement --- */
     if (on) { if (T.ent0 == null) T.ent0 = t; } else T.ent0 = null;
     var ent = on ? clamp(0, 1, (t - T.ent0) / 4) : 0, ee = 1 - Math.pow(1 - ent, 3), bf = clamp(0, 1, (ent - .72) / .28); bf = bf * bf * (3 - 2 * bf);
+    T.entv = ee;
     var vis = on;
     sat.visible = vis; beam.halo.visible = beam.core.visible = beam.sp.visible = vis; satParts.flare.visible = satParts.spot.visible = vis; shadowMesh.visible = vis;
     if (vis) {
@@ -3009,9 +3092,11 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
       _dc.copy(cam.position).sub(S).normalize(); _dt.copy(_dn).lerp(_dc, turn).normalize(); _qd.setFromUnitVectors(_dn, _dt);
       sat.quaternion.copy(_qd).multiply(_qb); sat.rotateY(Math.atan2(O.a * sP, O.b * cP) * (1 - cm));
       sat.position.x += Math.sin(t * 47) * .002; sat.position.y += Math.sin(t * 53 + 1) * .002;
-      satParts.tips.forEach(function (m, i) { m.visible = Math.sin(t * 4 + (i ? 0 : 2)) > 0; });
+      satParts.tips.forEach(function (m, i) { m.visible = i < 2 ? true : Math.sin(t * (i === 2 ? 9 : 3.2) + i) > .55; });
+      satParts.props.forEach(function (p, i) { p.rotation.z += dt * (58 + i * 3); });
+      satParts.body.rotation.z = -(.24 + .05 * Math.sin(t * .8)) * (1 - cm) * (1 - .8 * turn) + Math.sin(t * 1.3) * .012; satParts.body.rotation.x = Math.sin(t * .6) * .02;   /* bank into the turn + light turbulence */
       sat.updateMatrixWorld(true);
-      _a.set(0, -.62, 0).applyMatrix4(sat.matrixWorld);
+      _a.copy(satParts.lensPos).applyMatrix4(satParts.body.matrixWorld);
       /* beam geometry: a thin fan while sweeping, a cone onto the framed area while aiming */
       var fr = frameBox(), ex, ez, zc, gx2 = gx, gz2 = gz;
       if (cm > .01) {
@@ -3228,7 +3313,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     if (cap.flash > 0) { hg.fillStyle = 'rgba(255,255,255,' + cap.flash * .6 + ')'; hg.fillRect(0, 0, W, H); cap.flash = Math.max(0, cap.flash - st.dt * 3.2); }
   }
   function loop(now) {
-    if (!seen || document.hidden) { requestAnimationFrame(loop); return; }
+    if (!seen || document.hidden) { humSet(0, 0, 0); requestAnimationFrame(loop); return; }
     if (start === null) start = now; var tt = (now - start) / 1000;
     if (calm && tt >= 4) { if (ct === null) { ct = tt; dirty = true; } tt = ct; }
     else if (ct !== null) { start = now - ct * 1000; tt = ct; ct = null; }
@@ -3287,7 +3372,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
   }
   function setCalm(v, save) {
     calm = v; ct = null; dirty = true;
-    if (v) { if (cap.on) setCap(false); P.forEach(function (p) { p.h = 0; }); RD.forEach(function (r) { r.d = 1e9; }); }
+    humSet(0, 0, 0); if (v) { if (cap.on) setCap(false); P.forEach(function (p) { p.h = 0; }); RD.forEach(function (r) { r.d = 1e9; }); }
     if (save) { try { localStorage.setItem('farmCalm', v ? '1' : '0'); } catch (e) {} }
     sync();
   }
