@@ -2125,6 +2125,7 @@ html{scrollbar-color:#2f7dff #060c18}::selection{background:rgba(68,200,255,.35)
 </style>
 <style>#globeTooltip,#preloaderCoords{display:none!important}</style>
 <style>.my.mil-on .dpad{display:none!important}.mil-panel{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}</style>
+<style>.my .mil-panel:not(.on),.my .mil-bar:not(.on){visibility:hidden!important}</style>
 </head>
 <body>
 
@@ -2606,7 +2607,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
         '  vec3 cy = vec3(.36,.95,1.);',
         '  col += cy*(ridge*.62 + tr*(.10+.05*ras))*uBeamOn;',
         '  vec2 fq = (vW.xz-uLiftC)/uCapE; float fd = length(fq);',
-        '  col += cy*uCap*uBeamOn*(.10*(1.-smoothstep(.0,1.,fd)) + .8*exp(-pow((fd-1.)*14.,2.)) + .5*exp(-pow((fd-(.15+uCapPulse*.85))*16.,2.))*(1.-uCapPulse));',
+        '  col += cy*uCap*uBeamOn*(.10*(1.-smoothstep(.0,1.,fd)) +   .22*exp(-pow((fd-1.)*14.,2.)) + .14*exp(-pow((fd-(.15+uCapPulse*.85))*16.,2.))*(1.-uCapPulse));',
         /* capture scan front: a thin ring running out over the frame */
         '  float cd = length(vW.xz-uCtC);',
         '  col += vec3(.7,1.,1.)*exp(-pow((cd-uCtF)*30.,2.))*step(cd,uCtR)*uCtA*.85*step(.001,uCtA);',
@@ -2978,7 +2979,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     ground(W / 2, H * .5, _v); O.zc = _v.z - .25; O.b = portrait ? .7 : 1.15; O.yc = portrait ? 1.1 : 1.6;
     if (portrait) {                                  /* phones: size the orbit so the satellite stays inside the screen */
       toScreen(O.xm, O.yc, O.zc, _sc); toScreen(O.xm + 1, O.yc, O.zc, _sc2);
-      O.a = clamp(.5, 1.2, W * .36 / Math.max(Math.abs(_sc2.x - _sc.x), 1));
+      O.a = clamp(.5, 2.0, W * .36 / Math.max(Math.abs(_sc2.x - _sc.x), 1));
     }
     O.a *= portrait ? .85 : .74; O.b *= 1.25;
     return;                                    /* the orbit ring itself is no longer drawn; only its geometry drives the satellite's path */
@@ -3038,7 +3039,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     var vf = 36; cam.fov = vf; cam.aspect = asp;
     /* final framing: the land fills the film, tilted so relief reads in 3D */
     pitch = portrait ? 1.3 : 1.24;
-    D = portrait ? 5.0 : clamp(5.6, 7.6, 5.0 + 1.2 / Math.max(.8, asp * .55));
+    D = portrait ? 7.4 : clamp(5.6, 7.6, 5.0 + 1.2 / Math.max(.8, asp * .55));
     tz = portrait ? -.2 : -.55;
     if (portrait) px = Math.sin(t * .09) * PW * .16 - PW * .05;
     /* arrival from orbit */
@@ -3267,7 +3268,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
         var sl2 = (_sc2.y - ys0) / .3, nd2 = (sl2 > 1 && ys0 < mn2) ? Math.min(4, (mn2 - ys0) / sl2) : 0; T.zs = (T.zs || 0) + (nd2 - (T.zs || 0)) * Math.min(1, dt * 6); S.z += T.zs;
       }
       sat.position.copy(S);
-      var scl = portrait ? .15 - .03 * cm : .32; sat.scale.setScalar(scl * (.5 + .5 * ee));
+      var scl = portrait ? .27 : .32; sat.scale.setScalar(scl * (.5 + .5 * ee));
       var vx = capOn ? (cap.vx || 0) / W * 1.1 : 0;
       _eu.set(Math.sin(t * .9) * .03 + ef * ef * .5, 0, -clamp(-.35, .35, vx) * .5 + Math.sin(t * 47) * .004 + ef * ef * .7); _qb.setFromEuler(_eu);
       _dc.copy(cam.position).sub(S).normalize(); _dt.copy(_dn).lerp(_dc, turn).normalize(); _qd.setFromUnitVectors(_dn, _dt);
@@ -3404,8 +3405,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
   }
   /* graticule coordinate labels + parcel analysis tags, projected from the 3D land */
   function labels(t, st) {
-    if (ST.cls > .05 && T.pc) {
-      var n4 = ['VEGETATION', 'BUILT-UP', 'BARE / ROAD', 'WATER'], c4 = ['#3cff82', '#ff468c', '#ffb432', '#32aaff'], bx = W < 700 ? 12 : W - 190, by = H - 122;
+    if (false) {
+      var n4 = ['VEGETATION', 'BUILT-UP', 'BARE / ROAD', 'WATER'], c4 = ['#3cff82', '#ff468c', '#ffb432', '#32aaff'], bx = W < 700 ? 12 : W - 190, by = W < 700 ? 74 : H - 122;
       hg.save(); hg.globalAlpha = ST.cls; hg.fillStyle = 'rgba(3,10,20,.82)'; hg.fillRect(bx, by, 172, 92); hg.font = '10px ui-monospace,monospace'; hg.textBaseline = 'middle';
       hg.fillStyle = '#e6f9ff'; hg.fillText('AUTO CLASSIFICATION', bx + 10, by + 13);
       n4.forEach(function (nm, i) { var y = by + 32 + i * 16; hg.fillStyle = c4[i]; hg.fillRect(bx + 10, y - 4, 8, 8); hg.fillStyle = '#cfeaff'; hg.fillText(nm, bx + 25, y); hg.fillText(T.pc[i] + '%', bx + 135, y); });
@@ -3853,7 +3854,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
   function toWorld(x, y, out) { _mv2.set(x / W * 2 - 1, -(y / H) * 2 + 1); ray.setFromCamera(_mv2, cam); var o = ray.ray.origin, d = ray.ray.direction, q = (JET_Y - o.y) / d.y; return out.set(o.x + d.x * q, JET_Y, o.z + d.z * q); }
   function milUpdate(t, dt) {
     if (!MIL.active || !jetG || JF.st === 'off') { if (jetG) { jetG.visible = false; jetShadow.visible = false; } if (MS) MS.visible = false; return; }
-    JF.mt += dt; var m = JF.mt, port = W < 700, sc = port ? .55 : 1.05; if (!MS) MS = missileMesh();
+    JF.mt += dt; var m = JF.mt, port = W < 700, sc = port ? .9 : 1.05; if (!MS) MS = missileMesh();
     if (sat.visible && !JF.wr) {
       toScreen(sat.position.x, sat.position.y, sat.position.z, _mp);
       var ev = clamp(0, 1, (m - 5.5) / 1.5), tx = clamp(40, W - 40, _mp.x + Math.sin(m * 3.1) * W * .07 * ev), ty = _mp.y + Math.sin(m * 4.3) * H * .05 * ev;
