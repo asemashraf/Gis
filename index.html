@@ -3078,6 +3078,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     humApply();
   }
   ['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function once() { humStart(); }, { passive: true }); });
+  document.addEventListener('DOMContentLoaded', function () { humStart(); }, { once: true });
   document.addEventListener('visibilitychange', function () { if (document.hidden) { humSet(0, 0, 0); engSet(-1, 0); } else begin(); });
   function update(t) {
     var dt = Math.min(t - last, .05); last = t;
