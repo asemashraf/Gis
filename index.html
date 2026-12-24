@@ -2497,9 +2497,10 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
   function build() {
     if (built) return; built = true;
-    R = new THREE.WebGLRenderer({ canvas: glc, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    var lowPower = mob || (navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
+    R = new THREE.WebGLRenderer({ canvas: glc, antialias: !lowPower, alpha: true, powerPreference: 'high-performance' });
     R.setClearColor(0, 0); R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
-    dpr = Math.min(window.devicePixelRatio || 1, mob ? 2 : 1.75);
+    dpr = Math.min(window.devicePixelRatio || 1, lowPower ? 1.2 : 1.5);
     R.setPixelRatio(dpr);
     scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(36, 2, .1, 80);
 
@@ -3049,7 +3050,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     HUM.o1.frequency.setTargetAtTime(58 * dop * (1 + .1 * v), t0, .2); HUM.o2.frequency.setTargetAtTime(61.3 * dop * (1 + .1 * v), t0, .2);
   }
   ['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function once() { humStart(); }, { passive: true }); });
-  document.addEventListener('visibilitychange', function () { if (document.hidden) humSet(0, 0, 0); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { humSet(0, 0, 0); engSet(-1, 0); } else begin(); });
   function update(t) {
     var dt = Math.min(t - last, .05); last = t;
     var r = Math.min(t / 3.8, 1), e = r * r * (3 - 2 * r);
@@ -3423,11 +3424,11 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     if (cap.flash > 0) { hg.fillStyle = 'rgba(255,255,255,' + cap.flash * .6 + ')'; hg.fillRect(0, 0, W, H); cap.flash = Math.max(0, cap.flash - st.dt * 3.2); }
   }
   function loop(now) {
-    if (!seen || document.hidden) { humSet(0, 0, 0); engSet(-1, 0); requestAnimationFrame(loop); return; }
+    if (!seen || document.hidden) { humSet(0, 0, 0); engSet(-1, 0); running = false; return; }
     if (start === null) start = now; var tt = (now - start) / 1000;
     if (calm && tt >= 4) { if (ct === null) { ct = tt; dirty = true; } tt = ct; }
     else if (ct !== null) { start = now - ct * 1000; tt = ct; ct = null; }
-    if (calm && ct !== null && !dirty) { requestAnimationFrame(loop); return; }
+    if (calm && ct !== null && !dirty) { running = false; return; }
     draw(tt); dirty = false; govern(now); requestAnimationFrame(loop);
   }
   /* quality governor: if frames stay slow the render resolution steps down (never up); the picture keeps its proportions */
@@ -3437,7 +3438,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     if (!R || calm || d <= 0 || d > 250) return;
     if (!gov.pr) gov.pr = dpr;
     gov.ema += (d - gov.ema) * .06;
-    if (++gov.n > 150 && gov.ema > 27 && gov.pr > .75) { gov.n = 0; gov.pr = Math.max(.75, gov.pr * .86); R.setPixelRatio(gov.pr); R.setSize(W, H, false); dirty = true; }
+    if (++gov.n > 90 && gov.ema > 23 && gov.pr > .75) { gov.n = 0; gov.pr = Math.max(.75, gov.pr * .88); R.setPixelRatio(gov.pr); R.setSize(W, H, false); dirty = true; }
   }
   function begin() { if (!go || !ready || failed) return; size(); if (running) return; running = true; requestAnimationFrame(loop); }
 
@@ -3455,9 +3456,9 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
   function auShot() {
     if (!auInit()) return; var c = AU.ctx; if (c.state === 'suspended') c.resume();
     var t0 = c.currentTime, o = c.createOscillator(), g2 = c.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(1500, t0); o.frequency.exponentialRampToValueAtTime(620, t0 + .16);
-    g2.gain.setValueAtTime(.0001, t0); g2.gain.linearRampToValueAtTime(.12, t0 + .01); g2.gain.exponentialRampToValueAtTime(.0005, t0 + .5);
-    o.connect(g2); g2.connect(AU.m); g2.connect(AU.send); o.start(t0); o.stop(t0 + .55);
+    o.type = 'triangle'; o.frequency.setValueAtTime(1180, t0); o.frequency.exponentialRampToValueAtTime(520, t0 + .09); o.frequency.exponentialRampToValueAtTime(1680, t0 + .16); o.frequency.exponentialRampToValueAtTime(430, t0 + .34);
+    g2.gain.setValueAtTime(.0001, t0); g2.gain.linearRampToValueAtTime(.16, t0 + .008); g2.gain.exponentialRampToValueAtTime(.0005, t0 + .42);
+    o.connect(g2); g2.connect(AU.m); g2.connect(AU.send); o.start(t0); o.stop(t0 + .46);
   }
   function shoot() {
     var fr = frameBox(), fx = cap.sx - fr[0] / 2, fy = cap.sy - fr[1] / 2, n = 0, ar = 0, nd = 0;
@@ -3485,7 +3486,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     calm = v; ct = null; dirty = true;
     humSet(0, 0, 0); if (v) { if (cap.on) setCap(false); P.forEach(function (p) { p.h = 0; }); RD.forEach(function (r) { r.d = 1e9; }); }
     if (save) { try { localStorage.setItem('farmCalm', v ? '1' : '0'); } catch (e) {} }
-    sync();
+    sync(); if (!v) begin();
   }
   function setCap(v) {
     if (v && MIL.active) milExit();
@@ -3600,16 +3601,18 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     var lf = c.createOscillator(), lfG = c.createGain(); lf.frequency.value = .37; lfG.gain.value = 90; lf.connect(lfG); lfG.connect(roarLp.frequency); lf.start();
     var pan = c.createStereoPanner ? c.createStereoPanner() : null;
     if (pan) { out.connect(pan); pan.connect(AU.m); } else out.connect(AU.m);
-    EN = { out: out, pan: pan, roarLp: roarLp, roarG: roarG, rumG: rumG, hissG: hissG, w1: w1, w2: w2, whG: whG, abG: abG, abLp: abLp, stop: [s1, s2, s3, s4, cr, w1, w2, lf] };
+    EN = { out: out, pan: pan, roarLp: roarLp, roarG: roarG, rumG: rumG, hissG: hissG, w1: w1, w2: w2, whG: whG, abG: abG, abLp: abLp, lastSet: -1, stop: [s1, s2, s3, s4, cr, w1, w2, lf] };
   }
   function engSet(thr, pn, ab) {
     if (!EN || !AU.ctx) return; var t = AU.ctx.currentTime;
     if (thr < 0) { EN.out.gain.setTargetAtTime(0, t, .08); return; }
-    EN.out.gain.setTargetAtTime(.22 + .3 * thr + .15 * (ab || 0), t, .12);
-    EN.roarLp.frequency.setTargetAtTime(420 + 2300 * thr, t, .2); EN.roarG.gain.setTargetAtTime(.5 + .7 * thr, t, .2);
-    EN.rumG.gain.setTargetAtTime(1.3 - .35 * thr, t, .25); EN.hissG.gain.setTargetAtTime(.03 + .22 * thr, t, .2);
-    EN.w1.frequency.setTargetAtTime(2300 + 2400 * thr, t, .25); EN.w2.frequency.setTargetAtTime(3500 + 3300 * thr, t, .25); EN.whG.gain.setTargetAtTime(.003 + .012 * thr, t, .25);
-    EN.abG.gain.setTargetAtTime(.9 * (ab || 0), t, .08); EN.abLp.frequency.setTargetAtTime(240 + 260 * (ab || 0), t, .15);
+    if (t - EN.lastSet < .055) return;
+    EN.lastSet = t;
+    EN.out.gain.setTargetAtTime(.3 + .38 * thr + .18 * (ab || 0), t, .14);
+    EN.roarLp.frequency.setTargetAtTime(520 + 2100 * thr, t, .22); EN.roarG.gain.setTargetAtTime(.65 + .85 * thr, t, .22);
+    EN.rumG.gain.setTargetAtTime(1.15 - .25 * thr, t, .28); EN.hissG.gain.setTargetAtTime(.045 + .24 * thr, t, .22);
+    EN.w1.frequency.setTargetAtTime(1500 + 1900 * thr, t, .28); EN.w2.frequency.setTargetAtTime(2400 + 2500 * thr, t, .28); EN.whG.gain.setTargetAtTime(.0015 + .006 * thr, t, .28);
+    EN.abG.gain.setTargetAtTime(.72 * (ab || 0), t, .1); EN.abLp.frequency.setTargetAtTime(280 + 420 * (ab || 0), t, .18);
     if (EN.pan) EN.pan.pan.setTargetAtTime(clamp(-.9, .9, pn), t, .1);
   }
   function engStop() { if (!EN) return; var e = EN, t = AU.ctx.currentTime; EN = null; e.out.gain.setTargetAtTime(0, t, .15); setTimeout(function () { e.stop.forEach(function (n) { try { n.stop(); } catch (x) {} }); }, 800); }
@@ -3805,7 +3808,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
   buildUI();
   milInit();
   window.addEventListener('resize', size);
-  if ('IntersectionObserver' in window) new IntersectionObserver(function (es) { seen = es[0].isIntersecting; if (ui.dp) ui.dp.classList.toggle('gone', !seen); }).observe(film);
+  if ('IntersectionObserver' in window) new IntersectionObserver(function (es) { seen = es[0].isIntersecting; if (ui.dp) ui.dp.classList.toggle('gone', !seen); if (seen) begin(); else { humSet(0, 0, 0); engSet(-1, 0); } }).observe(film);
 
   /* ---- boot: build everything while the intro is still on screen, in small idle steps ---- */
   function idle(fn) { if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 1200 }); else setTimeout(fn, 60); }
