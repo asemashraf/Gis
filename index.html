@@ -3028,34 +3028,54 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
   var ST = { sx: 0, ty: 0, gx: 0, gz: 0, rx: 0, rz: 0 };
   /* ---- orbit hum: a low rotor + air noise that fades as the satellite drifts away from the middle of the screen ---- */
   /* ---- twin-engine survey aircraft: two softly detuned propeller beds, one on each wing, with a restrained blade-pass pulse and air wash ---- */
-  var HUM = { ctx: null, g: null, f: null, o1: null, o2: null, pan: null };
+  var HUM = { ctx: null, g: null, f: null, pan: null, plane: null, birdG: null, birdHigh: null, birdLow: null, birdPan: null, ready: false, loading: false, v: 0, px: 0, vel: 0, active: false };
+  function humApply() {
+    if (!HUM.ctx || !HUM.ready) return;
+    var t0 = HUM.ctx.currentTime, v = HUM.v;
+    /* the recorded aircraft grows louder and brighter on approach; a small rate bend reinforces the pass-by */
+    HUM.g.gain.setTargetAtTime(v * (cap.on ? .36 : .3), t0, .28);
+    HUM.f.frequency.setTargetAtTime(520 + 3800 * v, t0, .3);
+    if (HUM.pan) HUM.pan.pan.setTargetAtTime(HUM.px, t0, .2);
+    if (HUM.plane) HUM.plane.playbackRate.setTargetAtTime(1 + clamp(-1, 1, HUM.vel) * .035, t0, .3);
+    /* the same recording's bird calls sit in a separate, softer high-frequency bed */
+    HUM.birdG.gain.setTargetAtTime(HUM.active ? .075 : 0, t0, .45);
+    if (HUM.birdPan) HUM.birdPan.pan.setTargetAtTime(0, t0, .4);
+  }
   function humStart() {
-    if (HUM.ctx) { if (HUM.ctx.state === 'suspended') HUM.ctx.resume(); return; }
+    if (HUM.ctx) { if (HUM.ctx.state === 'suspended') HUM.ctx.resume().catch(function () {}); return; }
     var C = window.AudioContext || window.webkitAudioContext; if (!C) return;
     try {
-      var c = HUM.ctx = new C(), g = HUM.g = c.createGain(); g.gain.value = 0;
-      var air = HUM.f = c.createBiquadFilter(); air.type = 'lowpass'; air.frequency.value = 320; air.Q.value = .55;
-      var prop = c.createGain(), pulse = c.createGain(); pulse.gain.value = .82;
-      var o1 = HUM.o1 = c.createOscillator(), o2 = HUM.o2 = c.createOscillator();
-      o1.type = o2.type = 'sawtooth'; o1.frequency.value = 54; o2.frequency.value = 60.5;
-      var p1 = c.createGain(), p2 = c.createGain(); p1.gain.value = .18; p2.gain.value = .18;
-      var left = c.createStereoPanner ? c.createStereoPanner() : null, right = c.createStereoPanner ? c.createStereoPanner() : null;
-      if (left) { left.pan.value = -.58; p1.connect(left); left.connect(prop); } else p1.connect(prop);
-      if (right) { right.pan.value = .58; p2.connect(right); right.connect(prop); } else p2.connect(prop);
-      var buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0), last = 0;
-      for (var i = 0; i < d.length; i++) { last = (last + .025 * (Math.random() * 2 - 1)) / 1.025; d[i] = last * 3.2; }
-      var ns = c.createBufferSource(); ns.buffer = buf; ns.loop = true; var ng = c.createGain(); ng.gain.value = .9;
-      var lf = c.createOscillator(), lfg = c.createGain(); lf.frequency.value = 14; lfg.gain.value = .1; lf.connect(lfg); lfg.connect(pulse.gain); lf.start();
-      o1.connect(p1); o2.connect(p2); ns.connect(ng); ng.connect(air); air.connect(prop); prop.connect(pulse); pulse.connect(g);
-      if (c.createStereoPanner) { HUM.pan = c.createStereoPanner(); g.connect(HUM.pan); HUM.pan.connect(c.destination); } else g.connect(c.destination);
-      o1.start(); o2.start(); ns.start();
+      var c = HUM.ctx = new C(), planeFilter = HUM.f = c.createBiquadFilter();
+      planeFilter.type = 'lowpass'; planeFilter.frequency.value = 520; planeFilter.Q.value = .55;
+      var planeGain = HUM.g = c.createGain(); planeGain.gain.value = 0;
+      var birdHigh = HUM.birdHigh = c.createBiquadFilter(); birdHigh.type = 'highpass'; birdHigh.frequency.value = 2600; birdHigh.Q.value = .55;
+      var birdLow = HUM.birdLow = c.createBiquadFilter(); birdLow.type = 'lowpass'; birdLow.frequency.value = 9000; birdLow.Q.value = .45;
+      var birdGain = HUM.birdG = c.createGain(); birdGain.gain.value = 0;
+      var out = c.createDynamicsCompressor(); out.threshold.value = -18; out.knee.value = 16; out.ratio.value = 3; out.attack.value = .012; out.release.value = .24; out.connect(c.destination);
+      HUM.pan = c.createStereoPanner ? c.createStereoPanner() : null;
+      HUM.birdPan = c.createStereoPanner ? c.createStereoPanner() : null;
+      planeFilter.connect(planeGain); if (HUM.pan) { planeGain.connect(HUM.pan); HUM.pan.connect(out); } else planeGain.connect(out);
+      birdHigh.connect(birdLow); birdLow.connect(birdGain); if (HUM.birdPan) { birdGain.connect(HUM.birdPan); HUM.birdPan.connect(out); } else birdGain.connect(out);
+      HUM.loading = true;
+      fetch('assets/audio/plane-birds.mp3').then(function (res) { if (!res.ok) throw new Error('Aircraft audio unavailable'); return res.arrayBuffer(); })
+        .then(function (data) { return c.decodeAudioData(data); })
+        .then(function (buffer) {
+          HUM.plane = c.createBufferSource(); HUM.plane.buffer = buffer; HUM.plane.loop = true; HUM.plane.connect(planeFilter); HUM.plane.start(0);
+          var birds = c.createBufferSource(); birds.buffer = buffer; birds.loop = true; birds.connect(birdHigh); birds.start(0);
+          HUM.ready = true; HUM.loading = false;
+          if (c.state === 'suspended') c.resume().catch(function () {});
+          humApply();
+        })
+        .catch(function () { HUM.loading = false; try { c.close(); } catch (e) {} HUM.ctx = null; });
+      if (c.state === 'suspended') c.resume().catch(function () {});
     } catch (e) { HUM.ctx = null; }
   }
-  function humSet(v, px, vel) {
-    if (!HUM.ctx) return; var t0 = HUM.ctx.currentTime, dop = 1 + clamp(-1, 1, vel) * .05;
-    HUM.g.gain.setTargetAtTime(v * (cap.on ? .26 : .2), t0, .2); HUM.f.frequency.setTargetAtTime(320 + 780 * v, t0, .22);
-    if (HUM.pan) HUM.pan.pan.setTargetAtTime(px, t0, .14);
-    HUM.o1.frequency.setTargetAtTime(54 * dop * (1 + .05 * v), t0, .3); HUM.o2.frequency.setTargetAtTime(60.5 * dop * (1 + .05 * v), t0, .3);
+  function humSet(v, px, vel, active) {
+    if (!HUM.ctx) return;
+    if (HUM.ctx.state === 'suspended') HUM.ctx.resume().catch(function () {});
+    HUM.v = clamp(0, 1, v); HUM.px = clamp(-1, 1, px); HUM.vel = clamp(-1, 1, vel);
+    HUM.active = active === undefined ? HUM.v > 0 : !!active;
+    humApply();
   }
   ['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function once() { humStart(); }, { passive: true }); });
   document.addEventListener('visibilitychange', function () { if (document.hidden) { humSet(0, 0, 0); engSet(-1, 0); } else begin(); });
@@ -3079,7 +3099,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     T.prox = (T.prox || 0) + (pxT - (T.prox || 0)) * Math.min(1, dt * 2.6);
     var lvx = (ST.lx !== undefined) ? ST.lx - (T.lxp === undefined ? ST.lx : T.lxp) : 0; T.lxp = ST.lx; T.vel = (T.vel || 0) + (clamp(-1, 1, lvx / Math.max(1, W * .012 * Math.max(dt * 60, .2))) - (T.vel || 0)) * Math.min(1, dt * 4);
     var rum = live ? (cap.on ? .05 : .02 + .3 * T.prox * T.prox) : 0;
-    humSet(live ? T.prox * (T.entv || 0) : 0, ST.lx !== undefined && W ? clamp(-.8, .8, (ST.lx - W * .5) / (W * .5) * .8) : 0, T.vel || 0);
+    var planeAudioOn = live && !MIL.active;
+    humSet(planeAudioOn ? T.prox * (T.entv || 0) : 0, ST.lx !== undefined && W ? clamp(-.8, .8, (ST.lx - W * .5) / (W * .5) * .8) : 0, T.vel || 0, planeAudioOn);
     var tr = Math.min(1, TR + rum + FL.v * .12 + cap.flash * .55 + mk * .9) * (live ? 1 : 0); shk = tr * tr;
     if (live) {
       var F = function (f, s) { return Math.sin(t * f + s) * .55 + Math.sin(t * f * 2.31 + s * 1.7) * .3 + Math.sin(t * f * 4.7 + s * 2.9) * .15; };
