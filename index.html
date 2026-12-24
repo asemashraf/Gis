@@ -3997,27 +3997,16 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     <div class="bl-side">
       <div class="bl-console" id="blConsole" aria-live="polite"><div class="bl-bar"><i></i><i></i><i></i><span>criteria</span></div><div class="bl-term" id="blTerm"></div></div>
       <div class="bl-result" id="blResult">
-        <div class="bl-kicker">Weighted score</div>
+        <div class="bl-kicker">Best location</div>
         <h3 id="blWinName">Midan Alf Maskan</h3>
-        <div class="bl-score-summary" aria-label="Weighted site scores">
-          <div class="bl-score-item">
-            <div class="bl-score-label"><span>Midan Alf Maskan</span><strong><span id="blScoreA">89</span><small>/100</small></strong></div>
-            <div class="bl-score-track"><span id="blScoreBarA" style="width:89%"></span></div>
-          </div>
-          <div class="bl-score-item">
-            <div class="bl-score-label"><span>Airport land</span><strong><span id="blScoreB">33</span><small>/100</small></strong></div>
-            <div class="bl-score-track"><span id="blScoreBarB" style="width:33%"></span></div>
-          </div>
-        </div>
-        <p class="bl-formula">Weighted score = sum of (rating ÷ 5 × factor weight).</p>
         <table class="bl-table" aria-label="Criteria comparison">
-          <thead><tr><th scope="col">Factor / weight</th><th scope="col">Alf Maskan</th><th scope="col">Airport land</th></tr></thead>
+          <thead><tr><th></th><th>Alf Maskan</th><th>Airport land</th></tr></thead>
           <tbody id="blRows"></tbody>
         </table>
-        <p class="bl-why">Alf Maskan scores higher for road access, nearby transit and its 5-minute service area.</p>
+        <p class="bl-why">Alf Maskan sits on busy roads, inside a dense neighbourhood, a short walk from the metro, and reaches far more people within a 5-minute drive.</p>
         <button type="button" class="bl-btn" id="blReplay">Replay</button>
       </div>
-      <p class="bl-note">Weights are percentages, and each factor uses a 1–5 rating. Online route data comes from OpenStreetMap and OSRM.</p>
+      <p class="bl-note">Online route data uses OpenStreetMap and OSRM when connected.</p>
     </div>
     <div class="bl-mapcol">
       <div class="bl-frame">
@@ -5910,13 +5899,7 @@ addEventListener('scroll',function(){if(!t){t=true;requestAnimationFrame(u)}},{p
   };
   var ANCH = [{ n: 'Heliopolis Sq.', ll: [30.1081, 31.3381] }, { n: 'El-Shams Club', ll: [30.1222, 31.3439] }, { n: 'City Stars', ll: [30.0731, 31.3462] }, { n: 'Airport T1', ll: [30.1219, 31.4056] }];
   var METRO = [{ n: 'Alf Maskan', ll: [30.1181, 31.3397] }, { n: 'El-Shams Club', ll: [30.1222, 31.3439] }, { n: 'Heliopolis Sq.', ll: [30.1081, 31.3381] }];
-  var CRIT = [
-    { label: 'Close to main roads', weight: 25, a: 4, b: 2 },
-    { label: 'Populated neighbourhood', weight: 20, a: 5, b: 1 },
-    { label: 'Metro station nearby', weight: 15, a: 4, b: 1 },
-    { label: 'Wide 5-minute service area', weight: 25, a: 5, b: 2 },
-    { label: 'Busy, visible junction', weight: 15, a: 4, b: 2 }
-  ];
+  var CRIT = ['Close to main roads', 'Populated neighbourhood', 'Metro station nearby', 'Wide 5-minute service area', 'Busy, visible junction'];
   var R2D = Math.PI / 180;
   function dest(p, brg, m) { var d = m / 6371000, b = brg * R2D, la = p[0] * R2D, lo = p[1] * R2D, la2 = Math.asin(Math.sin(la) * Math.cos(d) + Math.cos(la) * Math.sin(d) * Math.cos(b)), lo2 = lo + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(la), Math.cos(d) - Math.sin(la) * Math.sin(la2)); return [la2 / R2D, lo2 / R2D]; }
   function smooth(pts, k) { var out = [], n = pts.length, i, j; for (i = 0; i < n; i++) { var p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n]; for (j = 0; j < k; j++) { var t = j / k, t2 = t * t, t3 = t2 * t; out.push([0, 1].map(function (c) { return .5 * ((2 * p1[c]) + (-p0[c] + p2[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t2 + (-p0[c] + 3 * p1[c] - 3 * p2[c] + p3[c]) * t3); })); } } return out; }
@@ -6056,19 +6039,7 @@ addEventListener('scroll',function(){if(!t){t=true;requestAnimationFrame(u)}},{p
     var ls = [].slice.call(term.children).reverse();
     for (var i = 0; i < ls.length; i++) { var txt = ls[i].textContent; while (txt.length > 0) { txt = txt.slice(0, -6); ls[i].textContent = txt; await wait(8); } ls[i].remove(); }
   }
-  function weightedScore(site) { return CRIT.reduce(function (total, c) { return total + c[site] * c.weight / 5; }, 0); }
-  function buildRows() {
-    $('blRows').innerHTML = CRIT.map(function (c) {
-      return '<tr><th scope="row"><span>' + c.label + '</span><small>' + c.weight + '%</small></th>' +
-        '<td><span class="bl-rating">' + c.a + ' / 5</span><span class="bl-meter" aria-hidden="true"><i style="width:' + (c.a * 20) + '%"></i></span></td>' +
-        '<td><span class="bl-rating">' + c.b + ' / 5</span><span class="bl-meter" aria-hidden="true"><i style="width:' + (c.b * 20) + '%"></i></span></td></tr>';
-    }).join('');
-    ['a', 'b'].forEach(function (site) {
-      var score = Math.round(weightedScore(site));
-      $('blScore' + site.toUpperCase()).textContent = score;
-      $('blScoreBar' + site.toUpperCase()).style.width = score + '%';
-    });
-  }
+  function buildRows() { $('blRows').innerHTML = CRIT.map(function (c) { return '<tr><td>' + c + '</td><td class="y">✓</td><td class="n">✗</td></tr>'; }).join(''); }
 
   async function play() {
     var tk = ++run; started = true;
@@ -6084,7 +6055,7 @@ addEventListener('scroll',function(){if(!t){t=true;requestAnimationFrame(u)}},{p
       var acts = [map ? function () { return actRoads(D); } : null, map ? actPeople : null, map ? actMetro : null, map ? function () { return actService(D); } : null, map ? actVisible : null];
       for (var i = 0; i < CRIT.length; i++) {
         var l = line(), p = acts[i] ? acts[i]() : Promise.resolve();
-        await type(l, [['cm', (i + 1) + '  '], ['', CRIT[i].label + ' (' + CRIT[i].weight + '%)']], sp);
+        await type(l, [['cm', (i + 1) + '  '], ['', CRIT[i]]], sp);
         await p; await wait(350);
       }
       var l2 = line(); await wait(200); await type(l2, [['ok', '✔ best location: Midan Alf Maskan']], 14);
@@ -6147,34 +6118,8 @@ addEventListener('scroll',function(){if(!t){t=true;requestAnimationFrame(u)}},{p
   .hero-panel .rr{margin:.9em 0 .45em}
 }
 
-.bl-score-summary{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 10px}
-.bl-score-item{min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.025)}
-.bl-score-label{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--ink-dim);font:500 10px/1.35 var(--font-mono)}
-.bl-score-label strong{color:var(--ink);font-size:1.3em;white-space:nowrap}
-.bl-score-label strong small{margin-left:2px;color:var(--ink-dim);font-size:.58em;font-weight:500}
-.bl-score-track{height:5px;margin-top:8px;overflow:hidden;border-radius:5px;background:rgba(143,166,184,.18)}
-.bl-score-track>span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#2de2a6,#5cf2ff);transition:width .55s ease}
-#blScoreBarB{background:linear-gradient(90deg,#8395ad,#c1cbd7)}
-.bl-formula{margin:0 0 8px;color:var(--ink-dim);font:10px/1.45 var(--font-mono)}
-.bl-table tbody th[scope="row"]{width:auto;text-align:left;letter-spacing:0;text-transform:none;font:500 .9em/1.35 var(--font-body);color:var(--ink);padding:9px 6px}
-.bl-table tbody th small{display:inline-block;margin-left:7px;color:var(--ink-dim);font:10px var(--font-mono);white-space:nowrap}
-.bl-table td{width:25%;vertical-align:middle}
-.bl-table td+td{width:25%}
-.bl-rating{display:block;color:var(--ink);font:600 11px var(--font-mono);white-space:nowrap}
-.bl-meter{display:block;height:4px;margin:5px auto 0;max-width:54px;overflow:hidden;border-radius:4px;background:rgba(143,166,184,.16)}
-.bl-meter i{display:block;height:100%;border-radius:inherit;background:var(--teal)}
-@media (max-width:420px){
-  .bl-score-summary{gap:7px}
-  .bl-score-item{padding:9px 8px}
-  .bl-score-label{font-size:9px}
-  .bl-table{font-size:.84em}
-  .bl-table th{padding-left:4px;padding-right:4px}
-  .bl-table tbody th[scope="row"]{font-size:.82em}
-  .bl-table tbody th small{display:block;margin:3px 0 0}
-  .bl-table td{padding-left:3px;padding-right:3px}
-}
 @media (prefers-reduced-motion:reduce){
-  #rmenu,.menu-veil,.bl-score-track>span{transition:none}
+  #rmenu,.menu-veil{transition:none}
 }
 </style>
 </body>
