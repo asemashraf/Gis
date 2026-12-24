@@ -3027,30 +3027,35 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
   var ST = { sx: 0, ty: 0, gx: 0, gz: 0, rx: 0, rz: 0 };
   /* ---- orbit hum: a low rotor + air noise that fades as the satellite drifts away from the middle of the screen ---- */
+  /* ---- twin-engine survey aircraft: two softly detuned propeller beds, one on each wing, with a restrained blade-pass pulse and air wash ---- */
   var HUM = { ctx: null, g: null, f: null, o1: null, o2: null, pan: null };
   function humStart() {
     if (HUM.ctx) { if (HUM.ctx.state === 'suspended') HUM.ctx.resume(); return; }
     var C = window.AudioContext || window.webkitAudioContext; if (!C) return;
     try {
       var c = HUM.ctx = new C(), g = HUM.g = c.createGain(); g.gain.value = 0;
-      var lp = HUM.f = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420; lp.Q.value = .55;
-      var o1 = HUM.o1 = c.createOscillator(); o1.type = 'sine'; o1.frequency.value = 45;
-      var o2 = HUM.o2 = c.createOscillator(); o2.type = 'sine'; o2.frequency.value = 52;
-      var g2 = c.createGain(); g2.gain.value = .12;
-      var buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0), last = 0, i;
-      for (i = 0; i < d.length; i++) { last = (last + .02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.2; }
-      var ns = c.createBufferSource(); ns.buffer = buf; ns.loop = true; var ng = c.createGain(); ng.gain.value = 1.05;
-      var am = c.createGain(); am.gain.value = .62; var lf = c.createOscillator(); lf.frequency.value = .3; var lfg = c.createGain(); lfg.gain.value = .1; lf.connect(lfg); lfg.connect(am.gain); lf.start();
-      o1.connect(lp); o2.connect(g2); g2.connect(lp); ns.connect(ng); ng.connect(lp); lp.connect(am); am.connect(g);
+      var air = HUM.f = c.createBiquadFilter(); air.type = 'lowpass'; air.frequency.value = 320; air.Q.value = .55;
+      var prop = c.createGain(), pulse = c.createGain(); pulse.gain.value = .82;
+      var o1 = HUM.o1 = c.createOscillator(), o2 = HUM.o2 = c.createOscillator();
+      o1.type = o2.type = 'sawtooth'; o1.frequency.value = 54; o2.frequency.value = 60.5;
+      var p1 = c.createGain(), p2 = c.createGain(); p1.gain.value = .18; p2.gain.value = .18;
+      var left = c.createStereoPanner ? c.createStereoPanner() : null, right = c.createStereoPanner ? c.createStereoPanner() : null;
+      if (left) { left.pan.value = -.58; p1.connect(left); left.connect(prop); } else p1.connect(prop);
+      if (right) { right.pan.value = .58; p2.connect(right); right.connect(prop); } else p2.connect(prop);
+      var buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0), last = 0;
+      for (var i = 0; i < d.length; i++) { last = (last + .025 * (Math.random() * 2 - 1)) / 1.025; d[i] = last * 3.2; }
+      var ns = c.createBufferSource(); ns.buffer = buf; ns.loop = true; var ng = c.createGain(); ng.gain.value = .9;
+      var lf = c.createOscillator(), lfg = c.createGain(); lf.frequency.value = 14; lfg.gain.value = .1; lf.connect(lfg); lfg.connect(pulse.gain); lf.start();
+      o1.connect(p1); o2.connect(p2); ns.connect(ng); ng.connect(air); air.connect(prop); prop.connect(pulse); pulse.connect(g);
       if (c.createStereoPanner) { HUM.pan = c.createStereoPanner(); g.connect(HUM.pan); HUM.pan.connect(c.destination); } else g.connect(c.destination);
       o1.start(); o2.start(); ns.start();
     } catch (e) { HUM.ctx = null; }
   }
   function humSet(v, px, vel) {
-    if (!HUM.ctx) return; var t0 = HUM.ctx.currentTime, dop = 1 + clamp(-1, 1, vel) * .06;
-    HUM.g.gain.setTargetAtTime(v * (cap.on ? .2 : .15), t0, .2); HUM.f.frequency.setTargetAtTime(320 + 900 * v, t0, .22);
-    if (HUM.pan) HUM.pan.pan.setTargetAtTime(px, t0, .1);
-    HUM.o1.frequency.setTargetAtTime(45 * dop * (1 + .04 * v), t0, .32); HUM.o2.frequency.setTargetAtTime(52 * dop * (1 + .04 * v), t0, .32);
+    if (!HUM.ctx) return; var t0 = HUM.ctx.currentTime, dop = 1 + clamp(-1, 1, vel) * .05;
+    HUM.g.gain.setTargetAtTime(v * (cap.on ? .26 : .2), t0, .2); HUM.f.frequency.setTargetAtTime(320 + 780 * v, t0, .22);
+    if (HUM.pan) HUM.pan.pan.setTargetAtTime(px, t0, .14);
+    HUM.o1.frequency.setTargetAtTime(54 * dop * (1 + .05 * v), t0, .3); HUM.o2.frequency.setTargetAtTime(60.5 * dop * (1 + .05 * v), t0, .3);
   }
   ['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function once() { humStart(); }, { passive: true }); });
   document.addEventListener('visibilitychange', function () { if (document.hidden) { humSet(0, 0, 0); engSet(-1, 0); } else begin(); });
