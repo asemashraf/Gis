@@ -3039,7 +3039,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     var vf = 36; cam.fov = vf; cam.aspect = asp;
     /* final framing: the land fills the film, tilted so relief reads in 3D */
     pitch = portrait ? 1.3 : 1.24;
-    D = portrait ? 7.4 : clamp(5.6, 7.6, 5.0 + 1.2 / Math.max(.8, asp * .55));
+    D = portrait ? 8.1 : clamp(5.6, 7.6, 5.0 + 1.2 / Math.max(.8, asp * .55));
     tz = portrait ? -.2 : -.55;
     if (portrait) px = Math.sin(t * .09) * PW * .16 - PW * .05;
     /* arrival from orbit */
@@ -3058,69 +3058,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
   var ST = { sx: 0, ty: 0, gx: 0, gz: 0, rx: 0, rz: 0 };
   /* ---- orbit hum: a low rotor + air noise that fades as the satellite drifts away from the middle of the screen ---- */
-  /* ---- twin-engine survey aircraft: two softly detuned propeller beds, one on each wing, with a restrained blade-pass pulse and air wash ---- */
-  var HUM = { ctx: null, g: null, f: null, pan: null, plane: null, birdG: null, birdHigh: null, birdLow: null, birdPan: null, ready: false, loading: false, v: 0, px: 0, vel: 0, active: false };
-  function humApply() {
-    if (!HUM.ctx || !HUM.ready) return;
-    var t0 = HUM.ctx.currentTime, v = HUM.v;
-    /* the recorded aircraft grows louder and brighter on approach; a small rate bend reinforces the pass-by */
-    HUM.g.gain.setTargetAtTime(v * (cap.on ? .36 : .3), t0, .28);
-    HUM.f.frequency.setTargetAtTime(520 + 3800 * v, t0, .3);
-    if (HUM.pan) HUM.pan.pan.setTargetAtTime(HUM.px, t0, .2);
-    if (HUM.plane) HUM.plane.playbackRate.setTargetAtTime(1 + clamp(-1, 1, HUM.vel) * .035, t0, .3);
-    /* the same recording's bird calls sit in a separate, softer high-frequency bed */
-    HUM.birdG.gain.setTargetAtTime(HUM.active ? .075 : 0, t0, .45);
-    if (HUM.birdPan) HUM.birdPan.pan.setTargetAtTime(0, t0, .4);
-  }
-  function humStart() {
-    if (HUM.ctx) { if (HUM.ctx.state === 'suspended') HUM.ctx.resume().catch(function () {}); return; }
-    var C = window.AudioContext || window.webkitAudioContext; if (!C) return;
-    try {
-      var c = HUM.ctx = new C(), planeFilter = HUM.f = c.createBiquadFilter();
-      planeFilter.type = 'lowpass'; planeFilter.frequency.value = 520; planeFilter.Q.value = .55;
-      var planeGain = HUM.g = c.createGain(); planeGain.gain.value = 0;
-      var birdHigh = HUM.birdHigh = c.createBiquadFilter(); birdHigh.type = 'highpass'; birdHigh.frequency.value = 2600; birdHigh.Q.value = .55;
-      var birdLow = HUM.birdLow = c.createBiquadFilter(); birdLow.type = 'lowpass'; birdLow.frequency.value = 9000; birdLow.Q.value = .45;
-      var birdGain = HUM.birdG = c.createGain(); birdGain.gain.value = 0;
-      var out = c.createDynamicsCompressor(); out.threshold.value = -18; out.knee.value = 16; out.ratio.value = 3; out.attack.value = .012; out.release.value = .24; out.connect(c.destination);
-      HUM.pan = c.createStereoPanner ? c.createStereoPanner() : null;
-      HUM.birdPan = c.createStereoPanner ? c.createStereoPanner() : null;
-      planeFilter.connect(planeGain); if (HUM.pan) { planeGain.connect(HUM.pan); HUM.pan.connect(out); } else planeGain.connect(out);
-      birdHigh.connect(birdLow); birdLow.connect(birdGain); if (HUM.birdPan) { birdGain.connect(HUM.birdPan); HUM.birdPan.connect(out); } else birdGain.connect(out);
-      HUM.loading = true;
-      fetch('assets/audio/plane-birds.mp3').then(function (res) { if (!res.ok) throw new Error('Aircraft audio unavailable'); return res.arrayBuffer(); })
-        .then(function (data) { return c.decodeAudioData(data); })
-        .then(function (buffer) {
-          HUM.plane = c.createBufferSource(); HUM.plane.buffer = buffer; HUM.plane.loop = true; HUM.plane.connect(planeFilter); HUM.plane.start(0);
-          var birds = c.createBufferSource(); birds.buffer = buffer; birds.loop = true; birds.connect(birdHigh); birds.start(0);
-          HUM.ready = true; HUM.loading = false;
-          if (c.state === 'suspended') c.resume().catch(function () {});
-          humApply();
-        })
-        .catch(function () {
-          /* no audio file: synthesise a twin-propeller drone (whole cycles per 4 s, so the loop is seamless) */
-          var sr = c.sampleRate, n = sr * 4, buf = c.createBuffer(1, n, sr), d = buf.getChannelData(0), i, t, low = 0, P2 = Math.PI * 2;
-          for (i = 0; i < n; i++) {
-            t = i / sr; low += (Math.random() * 2 - 1 - low) * .06;
-            var beat = .78 + .22 * Math.sin(P2 * 1.5 * t);
-            d[i] = (Math.sin(P2 * 86 * t) * .34 + Math.sin(P2 * 87.5 * t) * .24 + Math.sin(P2 * 172 * t) * .2 + Math.sin(P2 * 258 * t) * .11 + Math.sin(P2 * 344 * t) * .06) * beat + low * .7;
-          }
-          HUM.plane = c.createBufferSource(); HUM.plane.buffer = buf; HUM.plane.loop = true; HUM.plane.connect(planeFilter); HUM.plane.start(0);
-          HUM.ready = true; HUM.loading = false; humApply();
-        });
-      if (c.state === 'suspended') c.resume().catch(function () {});
-    } catch (e) { HUM.ctx = null; }
-  }
-  function humSet(v, px, vel, active) {
-    if (!HUM.ctx) return;
-    if (HUM.ctx.state === 'suspended') HUM.ctx.resume().catch(function () {});
-    HUM.v = clamp(0, 1, v); HUM.px = clamp(-1, 1, px); HUM.vel = clamp(-1, 1, vel);
-    HUM.active = active === undefined ? HUM.v > 0 : !!active;
-    humApply();
-  }
-  ['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function once() { humStart(); }, { passive: true }); });
-  document.addEventListener('DOMContentLoaded', function () { humStart(); }, { once: true });
-  document.addEventListener('visibilitychange', function () { if (document.hidden) { humSet(0, 0, 0); engSet(-1, 0); } else begin(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { engSet(-1, 0); } else begin(); });
   function update(t) {
     var dt = Math.min(t - last, .05); last = t;
     var r = Math.min(t / 3.8, 1), e = r * r * (3 - 2 * r);
@@ -3139,10 +3077,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     /* how close the satellite is to the middle of the screen (0 at the edges -> 1 in the centre), eased */
     var pxT = (live && ST.lx !== undefined && W) ? clamp(0, 1, 1 - Math.abs(ST.lx - W * .5) / (W * .5)) : 0; pxT = pxT * pxT * (3 - 2 * pxT);
     T.prox = (T.prox || 0) + (pxT - (T.prox || 0)) * Math.min(1, dt * 2.6);
-    var lvx = (ST.lx !== undefined) ? ST.lx - (T.lxp === undefined ? ST.lx : T.lxp) : 0; T.lxp = ST.lx; T.vel = (T.vel || 0) + (clamp(-1, 1, lvx / Math.max(1, W * .012 * Math.max(dt * 60, .2))) - (T.vel || 0)) * Math.min(1, dt * 4);
     var rum = live ? (cap.on ? .05 : .02 + .3 * T.prox * T.prox) : 0;
-    var planeAudioOn = live && !MIL.active;
-    humSet(planeAudioOn ? T.prox * (T.entv || 0) : 0, ST.lx !== undefined && W ? clamp(-.8, .8, (ST.lx - W * .5) / (W * .5) * .8) : 0, T.vel || 0, planeAudioOn);
     var tr = Math.min(1, TR + rum + FL.v * .12 + cap.flash * .55 + mk * .9) * (live ? 1 : 0); shk = tr * tr;
     if (live) {
       var F = function (f, s) { return Math.sin(t * f + s) * .55 + Math.sin(t * f * 2.31 + s * 1.7) * .3 + Math.sin(t * f * 4.7 + s * 2.9) * .15; };
@@ -3511,7 +3446,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     if (cap.flash > 0) { hg.fillStyle = 'rgba(255,255,255,' + cap.flash * .6 + ')'; hg.fillRect(0, 0, W, H); cap.flash = Math.max(0, cap.flash - st.dt * 3.2); }
   }
   function loop(now) {
-    if (!seen || document.hidden) { humSet(0, 0, 0); engSet(-1, 0); running = false; return; }
+    if (!seen || document.hidden) { engSet(-1, 0); running = false; return; }
     if (start === null) start = now; var tt = (now - start) / 1000;
     if (calm && tt >= 4) { if (ct === null) { ct = tt; dirty = true; } tt = ct; }
     else if (ct !== null) { start = now - ct * 1000; tt = ct; ct = null; }
@@ -3571,7 +3506,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
   function setCalm(v, save) {
     if (v && MIL.active) milExit();
     calm = v; ct = null; dirty = true;
-    humSet(0, 0, 0); if (v) { if (cap.on) setCap(false); P.forEach(function (p) { p.h = 0; }); RD.forEach(function (r) { r.d = 1e9; }); }
+    if (v) { if (cap.on) setCap(false); P.forEach(function (p) { p.h = 0; }); RD.forEach(function (r) { r.d = 1e9; }); }
     if (save) { try { localStorage.setItem('farmCalm', v ? '1' : '0'); } catch (e) {} }
     sync(); if (!v) begin();
   }
@@ -3926,7 +3861,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
   buildUI();
   milInit();
   window.addEventListener('resize', size);
-  if ('IntersectionObserver' in window) new IntersectionObserver(function (es) { seen = es[0].isIntersecting; if (ui.dp) ui.dp.classList.toggle('gone', !seen); if (seen) begin(); else { humSet(0, 0, 0); engSet(-1, 0); } }).observe(film);
+  if ('IntersectionObserver' in window) new IntersectionObserver(function (es) { seen = es[0].isIntersecting; if (ui.dp) ui.dp.classList.toggle('gone', !seen); if (seen) begin(); else { engSet(-1, 0); } }).observe(film);
 
   /* ---- boot: build everything while the intro is still on screen, in small idle steps ---- */
   function idle(fn) { if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 1200 }); else setTimeout(fn, 60); }
@@ -6189,7 +6124,7 @@ addEventListener('scroll',function(){if(!t){t=true;requestAnimationFrame(u)}},{p
   #hero::after{display:none}
   #hero .my-bg{opacity:1}
   #hero .farm-film{height:62%;opacity:1;-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 86%,rgba(0,0,0,.72) 95%,transparent 100%);mask-image:linear-gradient(to bottom,#000 0%,#000 86%,rgba(0,0,0,.72) 95%,transparent 100%)}
-  #hero.cap-on .farm-film{height:100%;opacity:1;-webkit-mask-image:none;mask-image:none}
+  #hero.cap-on .farm-film{height:82%;opacity:1;-webkit-mask-image:none;mask-image:none}
   .hero-grid{width:100%;gap:8px}
   .hero-main{width:min(100%,450px);box-sizing:border-box;gap:4px;padding:12px 4px 6px;border:0;border-radius:0;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;text-shadow:0 1px 12px rgba(0,0,0,.82)}
   #heroTitle{font-size:clamp(2rem,8.6vw,2.55rem);line-height:1.04}
