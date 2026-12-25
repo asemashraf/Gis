@@ -2798,7 +2798,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
         extra.forEach(function (e) { g.setAttribute(e[0], new THREE.Float32BufferAttribute(e[1], e[2])); }); return g;
       }
       function add(g, mat, order) { var o = new THREE.Mesh(g, mat); o.frustumCulled = false; o.renderOrder = order || 0; grp.add(o); return o; }
-      add(geo(rp, [['uv', ruv, 2]]), new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uMap: { value: T.map } },
+      var roofMesh = add(geo(rp, [['uv', ruv, 2]]), new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uMap: { value: T.map } },
         vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
         fragmentShader: 'uniform sampler2D uMap; varying vec2 v; void main(){ vec3 c = texture2D(uMap, v).rgb; gl_FragColor = vec4(c*1.14+.012, 1.); }' }));
       add(geo(wp, [['aC', wc, 3], ['uv', wuv, 2]]), new THREE.ShaderMaterial({ side: THREE.DoubleSide,
@@ -2843,73 +2843,54 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
         o.position.set(t.x + SH[0] * h, y + .008, t.z + SH[1] * h); o.scale.setScalar(t.r * .7); o.updateMatrix(); tsh.setMatrixAt(i, o.matrix);
       });
       [tsh, trunk, fronds].forEach(function (m, i) { m.frustumCulled = false; m.renderOrder = i ? 0 : 1; grp.add(m); });
-      /* --- airborne LiDAR: a classified point cloud that rains onto roofs, ground, palms and farm parcels --- */
-      (function lidar() {
-        var P3 = [], H = [], K = [], i, j, small = window.innerWidth < 700, seed = 7;
-        function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
-        function pt(x, y, z, h, k) { P3.push(x, y, z); H.push(h); K.push(k); }
-        var roofStep = small ? .034 : .026;
-        for (i = 0; i < rp.length; i += 9) {                                  /* roofs */
-          var ax = rp[i], ay = rp[i + 1], az = rp[i + 2], bx = rp[i + 3], bz = rp[i + 5], cx = rp[i + 6], cz = rp[i + 8];
-          var area = Math.abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) / 2, n = area / (roofStep * roofStep);
-          n = Math.floor(n) + (rnd() < n % 1 ? 1 : 0);
-          for (j = 0; j < n; j++) {
-            var u = rnd(), v = rnd(); if (u + v > 1) { u = 1 - u; v = 1 - v; }
-            var x = ax + (bx - ax) * u + (cx - ax) * v, z = az + (bz - az) * u + (cz - az) * v;
-            pt(x, ay + .006, z, clamp(0, 1, (ay - yAt(x, z) - .05) / .16), 0);
-          }
-        }
-        for (i = 0; i < lp.length; i += 18) {                                 /* roof edges, crisp */
-          var x0 = lp[i], z0 = lp[i + 2], x1 = lp[i + 3], z1 = lp[i + 5], L = Math.hypot(x1 - x0, z1 - z0), m = Math.ceil(L / .022);
-          for (j = 0; j < m; j++) pt(x0 + (x1 - x0) * j / m, lp[i + 1] + .008, z0 + (z1 - z0) * j / m, 1, 1);
-        }
-        trees.forEach(function (tr) {                                         /* palm canopy */
-          var h = tr.r * 1.6, y = yAt(tr.x, tr.z) + h, q, n = small ? 22 : 40;
-          for (q = 0; q < n; q++) { var an = rnd() * 6.283, d = Math.sqrt(rnd()) * tr.r; pt(tr.x + Math.cos(an) * d, y + (1 - d / tr.r) * tr.r * .35, tr.z + Math.sin(an) * d, .25 + .45 * (1 - d / tr.r), 2); }
-        });
-        var gs = small ? .1 : .075;
-        for (var gx = -7.4; gx < 7.4; gx += gs) for (var gz = -5.4; gz < 3.6; gz += gs) pt(gx, yAt(gx, gz) + .012, gz, 0, 3);      /* ground returns, in flight lines */
-        P.forEach(function (p) {                                              /* farm parcel boundaries */
-          if (p.c !== 4) return; var a = p.a, n = a.length / 2, e, s;
-          for (e = 0; e < n; e++) {
-            var f = (e + 1) % n, x0 = toWx(a[2 * e]), z0 = toWz(a[2 * e + 1]), x1 = toWx(a[2 * f]), z1 = toWz(a[2 * f + 1]), L = Math.hypot(x1 - x0, z1 - z0), m = Math.ceil(L / .02);
-            for (s = 0; s < m; s++) { var x = x0 + (x1 - x0) * s / m, z = z0 + (z1 - z0) * s / m; if (Math.abs(x) < 7.5 && z > -5.6 && z < 3.8) pt(x, yAt(x, z) + .2, z, 1, 4); }
-          }
-        });
-        var S = []; for (i = 0; i < 24; i++) S.push(new THREE.Vector3(99, 99, -99));
-        var LU = { uS: { value: S }, uHalf: { value: new THREE.Vector2(.6, .4) }, uT: U.uT, uPx: { value: (small ? 2.1 : 2.3) * dpr } };
-        var pc = new THREE.Points(geo(P3, [['aH', H, 1], ['aK', K, 1]]), new THREE.ShaderMaterial({
-          uniforms: LU, transparent: true, depthWrite: false, toneMapped: false,
-          vertexShader: [
-            'uniform vec3 uS[24]; uniform vec2 uHalf; uniform float uT, uPx; attribute float aH, aK; varying vec3 vC; varying float vA;',
-            'vec3 ramp(float h){ vec3 a = vec3(.1,.35,1.), b = vec3(0.,.95,1.), c = vec3(.2,1.,.35), d = vec3(1.,.9,.1), e = vec3(1.,.25,.15);',
-            '  return h<.25 ? mix(a,b,h*4.) : h<.5 ? mix(b,c,h*4.-1.) : h<.75 ? mix(c,d,h*4.-2.) : mix(d,e,h*4.-3.); }',
-            'void main(){',
-            '  float first = 1e3, last = 1e3;',
-            '  for(int i=0;i<24;i++){ vec3 s = uS[i]; if(abs(position.x-s.x)<uHalf.x && abs(position.z-s.y)<uHalf.y){ float a = uT-s.z; last = min(last,a); first = a<1e3 ? max(first>999.?0.:first, a) : first; } }',
-            '  float on = step(last, 5.), drop = 1.-smoothstep(0.,.45, first);',
-            '  float flash = 1.-smoothstep(0.,.3, last);',
-            '  vec3 p = position; p.y += drop*drop*(.18+.2*fract(position.x*37.7+position.z*11.3));',
-            '  vec3 c = aK<.5 ? ramp(.3+aH*.7) : aK<1.5 ? vec3(.85,1.,1.) : aK<2.5 ? mix(vec3(.05,.75,.25), vec3(.85,1.,.2), aH) : aK<3.5 ? vec3(.12,.55,.95) : vec3(1.,.92,.25);',
-            '  vC = mix(c, vec3(1.), flash*.55);',
-            '  vA = on*(1.-smoothstep(3.6,5.,last))*(aK>2.5 && aK<3.5 ? .6 : .95);',
-            '  gl_PointSize = uPx*(aK>.5 && aK<1.5 ? 1.15 : aK>3.5 ? 1.35 : 1.)*(1.+flash*.8);',
-            '  gl_Position = vA>.01 ? projectionMatrix*modelViewMatrix*vec4(p,1.) : vec4(2.,2.,2.,1.);',
-            '}'
-          ].join('\n'),
-          fragmentShader: 'varying vec3 vC; varying float vA; void main(){ if(length(gl_PointCoord-.5)>.5) discard; gl_FragColor = vec4(vC, vA); }'
-        }));
-        pc.frustumCulled = false; pc.renderOrder = 4; grp.add(pc);
-        /* laser pulses from the sensor, swinging across the swath, and the bright line they write */
-        var N = 34, ray = new Float32Array(N * 6), rcol = new Float32Array(N * 6), rg = new THREE.BufferGeometry();
-        for (i = 0; i < N; i++) rcol.set([.05, .25, .3, .35, 1, .9], i * 6);
-        rg.setAttribute('position', new THREE.BufferAttribute(ray, 3)); rg.setAttribute('color', new THREE.BufferAttribute(rcol, 3));
-        var rays = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .75, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-        var sline = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)), new THREE.LineBasicMaterial({ color: 0x9fffee, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-        rays.frustumCulled = sline.frustumCulled = false; rays.renderOrder = sline.renderOrder = 7; scene.add(rays); scene.add(sline);
-        /* surface height under a point: roof if inside a building box */
-        function surf(x, z) { for (var i = 0; i < list.length; i++) { var b = list[i]; if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) return b.top; } return yAt(x, z) + .02; }
-        T.lidar = { U: LU, rays: rays, line: sline, N: N, next: 0, k: 0, surf: surf };
+      /* --- live GIS analysis layers: wherever the aircraft maps, the photo turns into thematic data, then fades back --- */
+      (function layers() {
+        var S = []; for (var i = 0; i < 24; i++) S.push(new THREE.Vector3(99, 99, -99));
+        var LU = { uS: { value: S }, uHalf: { value: new THREE.Vector2(.6, .4) }, uLT: U.uT };
+        var SCAN = [
+          'uniform vec3 uS[24]; uniform vec2 uHalf; uniform float uLT;',
+          'vec2 scanK(vec2 p){ float k = 0., f = 0.;',
+          '  for(int i=0;i<24;i++){ vec3 s = uS[i]; vec2 d = abs(p-s.xy)/uHalf; float m = 1.-smoothstep(.72,1.,max(d.x,d.y)); float a = uLT-s.z;',
+          '    k = max(k, m*smoothstep(0.,.45,a)*(1.-smoothstep(3.6,5.,a)));',
+          '    f = max(f, m*(1.-smoothstep(0.,.7,a))); }',
+          '  return vec2(k, f); }',
+          'vec3 ramp(float h){ vec3 a = vec3(.05,.25,.85), b = vec3(0.,.8,.85), c = vec3(.25,.85,.3), d = vec3(1.,.82,.12), e = vec3(.95,.22,.12);',
+          '  h = clamp(h,0.,1.); return h<.25 ? mix(a,b,h*4.) : h<.5 ? mix(b,c,h*4.-1.) : h<.75 ? mix(c,d,h*4.-2.) : mix(d,e,h*4.-3.); }'
+        ].join('\n') + '\n';
+        /* roofs: height classification (nDSM) */
+        var hs = [], k;
+        for (k = 0; k < rp.length; k += 3) hs.push(clamp(0, 1, (rp[k + 1] - yAt(rp[k], rp[k + 2]) - .08) / .11));
+        roofMesh.geometry.setAttribute('aH', new THREE.Float32BufferAttribute(hs, 1));
+        var rm = roofMesh.material; Object.assign(rm.uniforms, LU);
+        rm.vertexShader = 'attribute float aH; varying vec2 v; varying vec3 w; varying float h; void main(){ v = uv; h = aH; w = (modelMatrix*vec4(position,1.)).xyz; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }';
+        rm.fragmentShader = SCAN + [
+          'uniform sampler2D uMap; varying vec2 v; varying vec3 w; varying float h;',
+          'void main(){ vec3 c = texture2D(uMap, v).rgb*1.14+.012; vec2 s = scanK(w.xz); float l = dot(c, vec3(.3,.59,.11));',
+          '  c = mix(c, ramp(h)*(.55+.65*l), s.x*.82); c += vec3(.4,.9,1.)*s.y*.22;',
+          '  gl_FragColor = vec4(c, 1.); }'
+        ].join('\n'); rm.needsUpdate = true;
+        /* ground: NDVI-style vegetation index and elevation contours */
+        var tm = T.terrainMat; Object.assign(tm.uniforms, LU);
+        tm.fragmentShader = SCAN + tm.fragmentShader.replace("col = mix(col, vec3(.247,.525,.847), uHazeA*.72);", [
+          'vec2 sk = scanK(vW.xz);',
+          'if(sk.x > .003){',
+          '  float lum = dot(col, vec3(.3,.59,.11)), veg = smoothstep(.4,.9, vW.z);',
+          '  float nd = clamp((col.g-col.r)*4.+lum*1.7, 0., 1.);',
+          '  vec3 ndvi = mix(mix(vec3(.55,.12,.05), vec3(.95,.8,.15), smoothstep(0.,.45,nd)), vec3(.05,.75,.2), smoothstep(.35,.85,nd));',
+          '  col = mix(col, ndvi*(.55+lum), sk.x*veg*.8);',
+          '  float e = texture2D(uHM, vUv).r*16.; float iso = 1.-smoothstep(.0,.09, abs(fract(e)-.5));',
+          '  col = mix(col, vec3(.55,.97,1.), iso*sk.x*(1.-veg)*.7);',
+          '  col += vec3(.3,.85,1.)*sk.y*.14;',
+          '}',
+          'col = mix(col, vec3(.247,.525,.847), uHazeA*.72);'
+        ].join('\n')); tm.needsUpdate = true;
+        /* palms take the vegetation index too */
+        fronds.material.onBeforeCompile = function (sh) {
+          Object.assign(sh.uniforms, LU);
+          sh.vertexShader = 'varying vec3 vSw;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vSw = (modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;');
+          sh.fragmentShader = 'varying vec3 vSw;\n' + SCAN + sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n vec2 s = scanK(vSw.xz); float g = clamp(gl_FragColor.g*1.9, 0., 1.); gl_FragColor.rgb = mix(gl_FragColor.rgb, ramp(.25+g*.55), s.x*.7); gl_FragColor.rgb += vec3(.3,.9,.7)*s.y*.2;');
+        };
+        T.layers = { U: LU, next: 0, k: 0 };
       })();
       scene.add(grp); T.city = { g: grp, list: list, col: lg.attributes.color };
     })();
@@ -3354,20 +3335,9 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
       });
       if (ch) C.col.needsUpdate = true;
     }
-    if (T.lidar) {
-      var LD = T.lidar, live = on && !MIL.active && !!ST.hw && r >= 1;
-      LD.rays.visible = LD.line.visible = live;
-      if (live) {
-        LD.U.uHalf.value.set(ST.hw, ST.hd);
-        if (t >= LD.next || t < LD.next - 1) { LD.U.uS.value[LD.k].set(ST.gx, ST.gz, t); LD.k = (LD.k + 1) % 24; LD.next = t + .21; }
-        _v.copy(satParts.lensPos).applyMatrix4(satParts.body.matrixWorld);
-        var pa3 = LD.rays.geometry.attributes.position.array, la = LD.line.geometry.attributes.position.array, sw = Math.sin(t * 4.2);
-        for (var i = 0; i < LD.N; i++) {
-          var f = i / (LD.N - 1) * 2 - 1, x = ST.gx + sw * ST.hw + Math.sin(f * 3 + t * 9) * .02, z = ST.gz + f * ST.hd, y = LD.surf(x, z) + .012;
-          pa3.set([_v.x, _v.y, _v.z, x, y, z], i * 6); la.set([x, y, z], i * 3);
-        }
-        LD.rays.geometry.attributes.position.needsUpdate = LD.line.geometry.attributes.position.needsUpdate = true;
-      }
+    if (T.layers && on && !MIL.active && ST.hw && r >= 1) {
+      var LY = T.layers; LY.U.uHalf.value.set(ST.hw, ST.hd);
+      if (t >= LY.next || t < LY.next - 1) { LY.U.uS.value[LY.k].set(ST.gx, ST.gz, t); LY.k = (LY.k + 1) % 24; LY.next = t + .21; }
     }
     var oa = 0;
     T.OU.uBase.value = oa; outlineCore.material.uniforms.uBase.value = oa;
@@ -3471,7 +3441,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
       var axx = new V3(1, 0, 0).lerp(_ax, turn), azz = new V3(0, 0, 1).lerp(_az, turn), eX = ex + (1.5 - ex) * turn, eZ = ez + (1.5 - ez) * turn;
       [beam.halo, beam.core, beam.sp].forEach(function (m) {
         var u = m.material.uniforms; u.uA.value.copy(_a); u.uG.value.copy(_gg); u.uE.value.set(eX, eZ); u.uAx.value.copy(axx); u.uAz.value.copy(azz);
-        u.uI.value = on ? bf * (capOn ? 1 : .18) : 0; u.uF.value = Math.max(cap.flash > 0 ? 1 : 0, turn);
+        u.uI.value = on ? bf : 0; u.uF.value = Math.max(cap.flash > 0 ? 1 : 0, turn);
       });
       toScreen(_a.x, _a.y, _a.z, _sc2); ST.lx = _sc2.x; ST.ly = _sc2.y;
       /* halo beam intensity is a touch different when aiming */
@@ -4290,7 +4260,6 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
          ========================================================= -->
     <section class="bl-section" id="best-location" aria-labelledby="blTitle">
   <div class="section-heading reveal-up">
-    <span class="eyebrow">// site selection</span>
     <h2 id="blTitle">How Best Location Works</h2>
   </div>
   <p class="bl-lede">Where should a new shop open? Instead of guessing, GIS checks every candidate site against the factors that bring customers in, then picks the winner. Here it is for a café choosing between Midan Alf Maskan and open land by Cairo Airport.</p>
@@ -4323,7 +4292,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 <section class="services-section reveal-slit" id="services">
       <div class="section-heading reveal-up">
-        <span class="eyebrow">// what I build</span>
+        <span class="eyebrow">what I build</span>
         <h2>Core Disciplines</h2>
       </div>
       <div class="services-grid">
