@@ -5715,5 +5715,14 @@ v.setAttribute('controlslist','nodownload');v.disablePictureInPicture=true;
   if(e.target.closest&&e.target.closest('img,video,canvas,svg,#af,#hero'))e.preventDefault()},true)});
 })();
 </script>
+<style>
+#af .bar details:not(.contact-drop){width:48px;height:48px;flex:none}
+#af .bar>a{flex:none}
+@media(max-width:420px){#af .bar{gap:6px;padding-inline:10px}#af .bar>button,#af .bar .contact-drop>summary{font-size:15px;letter-spacing:.02em;padding-inline:4px;min-width:0}#af .bar details:not(.contact-drop){width:40px}#af .bar details:not(.contact-drop)>summary{width:40px;font-size:30px}}
+#af .bar details:not(.contact-drop)>summary{width:48px;height:48px;display:flex;align-items:center;justify-content:center;font-size:36px;line-height:1}
+#af .bar details:not(.contact-drop)[open]>summary{position:fixed;top:max(12px,env(safe-area-inset-top));right:14px;font-size:0}
+#af .bar details:not(.contact-drop)[open]>summary::after{content:"\2715";font-size:28px}
+#af .bar details:not(.contact-drop)>div{padding-top:calc(72px + env(safe-area-inset-top,0px))}
+</style>
 </body>
 </html>
