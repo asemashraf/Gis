@@ -5683,7 +5683,7 @@ function on(){return v.muted=false,Promise.all([v.play(),m.play()]).then(()=>{so
 function off(){sound=false;v.muted=true;m.pause();ui()}
 // music swells as the film builds toward the aircraft
 setInterval(()=>{if(!sound)return;if(m.currentTime-START>(tall?9:8))grown=true;
-const rise=grown?1:Math.min(1,Math.max(0,m.currentTime-START)/(tall?9:8));let x=tall?.12+.6*rise*rise:.4+.35*rise;if(!inHero)x*=in3d?.18:.4;
+const rise=grown?1:Math.min(1,Math.max(0,m.currentTime-START)/(tall?9:8));let x=tall?.12+.6*rise*rise:.4+.35*rise;x*=inHero?.7:in3d?.18:.4;
 g?g.gain.setTargetAtTime(x,ac.currentTime,.4):m.volume=Math.min(1,x)},200);
 v.muted=false;on().catch(()=>{off();gate.hidden=false;v.play().catch(()=>{})});
 $('enter').onclick=()=>{stop=false;v.currentTime=0;m.currentTime=START;grown=false;on().catch(off)};
